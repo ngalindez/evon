@@ -10,7 +10,6 @@ type Tariff = {
   id: string
   distribuidora: string
   pricePerKwh: string | { toString(): string }
-  margin: string | { toString(): string }
   effectiveFrom: string | Date
 }
 
@@ -67,15 +66,6 @@ export function TariffForm({ initial, action, submitLabel }: Props) {
           mono
           placeholder="84.020000"
           hint="Hasta 6 decimales. Aceptamos coma o punto como separador."
-        />
-        <Input
-          name="margin"
-          label="Margen del consorcio (fracción)"
-          defaultValue={initial?.margin?.toString() ?? '0'}
-          required
-          mono
-          placeholder="0.08"
-          hint="0.08 = 8 %. MVP usa 0 por defecto; el chip del período sobreescribe al aprobar."
         />
         <Input
           name="effectiveFrom"

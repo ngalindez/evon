@@ -82,7 +82,7 @@ export default async function PeriodHistoryPage() {
         <div className="evk-empty">
           <CalendarCheck2 size={26} strokeWidth={1.9} />
           <p>Todavía no hay períodos cerrados.</p>
-          <span>El cierre automático corre el día 1 de cada mes (06:00 UTC).</span>
+          <span>El cierre automático procesa un consorcio pendiente por día.</span>
         </div>
       ) : (
         <Card title={`${rows.length} períodos`} subtitle="Ordenados por más recientes primero">

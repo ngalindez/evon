@@ -4,17 +4,11 @@ import { Card } from '@/components/ds/Card'
 import { DeleteButton } from '@/components/panel/DeleteButton'
 import { fmtMoney } from '@/lib/format'
 import { listTariffs } from '@/server/tariffs'
-import { Pencil, Percent, Plus } from 'lucide-react'
+import { Gauge, Pencil, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { deleteTariffAction } from './actions'
 
 export const dynamic = 'force-dynamic'
-
-function formatPct(margin: string): string {
-  const n = Number.parseFloat(margin)
-  if (Number.isNaN(n)) return '—'
-  return `${(n * 100).toFixed(1).replace(/\.0$/, '')} %`
-}
 
 export default async function TariffsPage() {
   const tariffs = await listTariffs()
@@ -24,7 +18,7 @@ export default async function TariffsPage() {
       <div className="evk-page__head">
         <div>
           <p className="evk-eyebrow">Configuración</p>
-          <h1 className="evk-h1">Tarifas y margen</h1>
+          <h1 className="evk-h1">Tarifas</h1>
         </div>
         <Link href="/tariffs/new">
           <Button iconLeft={<Plus size={17} strokeWidth={1.9} />}>Agregar tarifa</Button>
@@ -33,7 +27,7 @@ export default async function TariffsPage() {
 
       {tariffs.length === 0 ? (
         <div className="evk-empty">
-          <Percent size={26} strokeWidth={1.9} />
+          <Gauge size={26} strokeWidth={1.9} />
           <p>Sin tarifas cargadas todavía.</p>
           <span>Agregá una tarifa por distribuidora con su fecha de vigencia.</span>
         </div>
@@ -45,7 +39,6 @@ export default async function TariffsPage() {
                 <tr>
                   <th>Distribuidora</th>
                   <th className="num">Precio kWh</th>
-                  <th className="num">Margen</th>
                   <th>Vigente desde</th>
                   <th />
                 </tr>
@@ -59,7 +52,6 @@ export default async function TariffsPage() {
                     <td className="num evk-mono strong">
                       {fmtMoney(Number.parseFloat(t.pricePerKwh.toString()))} / kWh
                     </td>
-                    <td className="num evk-mono">{formatPct(t.margin.toString())}</td>
                     <td className="evk-mono">
                       {new Date(t.effectiveFrom).toLocaleDateString('es-AR', {
                         day: '2-digit',

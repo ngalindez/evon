@@ -1,6 +1,7 @@
 import { createHash, createHmac } from 'node:crypto'
 
 import type { ConnectorCredentials, MeterConnector } from '@/connectors/meter-connector'
+import { getEnv } from '@/infra/config/env'
 import { NotImplementedError } from '@/lib/errors'
 import { money } from '@/lib/money'
 import type {
@@ -9,14 +10,6 @@ import type {
   DeviceConsumption,
   ProviderDevice,
 } from '@/lib/types'
-
-// ponytail: US data center hardcoded — the pilot's Tuya project lives there. Add a `region` key
-// to the credentials JSON (us/eu/cn/in -> base URL) when a non-US project appears.
-const BASE_URL = 'https://openapi.tuyaus.com'
-
-// ponytail: scale 2 (value / 100 = kWh) per the pilot breaker's `total_forward_energy` spec.
-// If a device reports a different scale, read it from /v1.0/devices/{id}/specifications instead.
-const COUNTER_SCALE = 100
 
 const ENERGY_CODE = 'total_forward_energy'
 
@@ -28,6 +21,8 @@ type TuyaResponse<T> = {
 }
 
 type StatusItem = { code: string; value: unknown }
+type SpecificationItem = { code: string; values: string }
+type DeviceSpecifications = { status: SpecificationItem[] }
 
 /**
  * Tuya cloud connector.
@@ -73,13 +68,36 @@ export class TuyaConnector implements MeterConnector {
     if (!this.accessToken) {
       throw new Error('Tuya: not authenticated — call authenticate() first.')
     }
+    const specifications = await this.signedGet<DeviceSpecifications>(
+      `/v1.0/devices/${providerDeviceId}/specifications`,
+    )
+    const specification = specifications.result.status.find((s) => s.code === ENERGY_CODE)
+    if (!specification) {
+      throw new Error(`Tuya: device ${providerDeviceId} returned no ${ENERGY_CODE} specification.`)
+    }
+    let scale: unknown
+    try {
+      scale = (JSON.parse(specification.values) as { scale?: unknown }).scale
+    } catch {
+      throw new Error(`Tuya: device ${providerDeviceId} returned invalid ${ENERGY_CODE} values.`)
+    }
+    if (!Number.isInteger(scale) || (scale as number) < 0) {
+      throw new Error(`Tuya: device ${providerDeviceId} returned no numeric ${ENERGY_CODE} scale.`)
+    }
+
     const res = await this.signedGet<StatusItem[]>(`/v1.0/devices/${providerDeviceId}/status`)
     const energy = res.result.find((s) => s.code === ENERGY_CODE)
     if (energy == null || typeof energy.value !== 'number') {
       throw new Error(`Tuya: device ${providerDeviceId} returned no numeric ${ENERGY_CODE}.`)
     }
-    const counterKwh = money(energy.value).div(COUNTER_SCALE).toString()
-    return { counterKwh, readAt: new Date(), raw: res }
+    const counterKwh = money(energy.value)
+      .div(money(10).pow(scale as number))
+      .toString()
+    return {
+      counterKwh,
+      readAt: new Date(),
+      raw: { scale, specifications, status: res },
+    }
   }
 
   // ---- Tuya request signing (HMAC-SHA256, see tuya_test.py) ----
@@ -122,7 +140,10 @@ export class TuyaConnector implements MeterConnector {
     }
     if (withToken) headers.access_token = token
 
-    const resp = await fetch(BASE_URL + urlPath, { method, headers })
+    const resp = await fetch(getEnv().TUYA_API_BASE.replace(/\/$/, '') + urlPath, {
+      method,
+      headers,
+    })
     if (!resp.ok) {
       throw new Error(`Tuya HTTP ${resp.status} ${resp.statusText} en ${urlPath}`)
     }

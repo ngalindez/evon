@@ -9,7 +9,6 @@ async function main() {
     buildingId: building.id,
     year: now.getUTCFullYear(),
     month: now.getUTCMonth() + 1,
-    marginOverride: '0.08',
   })
   console.log('approved:', result.period.status, result.period.approvedAt?.toISOString())
   const lines = await prisma.billingLine.findMany({

@@ -1,29 +1,38 @@
-import { NotImplementedError } from '@/lib/errors'
+import { Resend } from 'resend'
 
-/**
- * Transactional email to the building admin.
- *
- * Plain English: once a Billing period is closed and its CSV is ready for review, Evon emails the
- * building admin with the CSV attached so they can import it into their expensas software. This is
- * a stub — sending is not wired yet.
- *
- * TODO(evon): compose + send via Resend — `new Resend(getEnv().RESEND_API_KEY)` — with the CSV as
- * an attachment, once EMAIL_FROM and the message templates are decided. The 'resend' package is
- * intentionally not imported yet (it would be unused). See CLAUDE.md monthly cycle step 4.
- */
+import { getEnv } from '@/infra/config/env'
 
-/** The "your Billing period is ready for review" email payload. */
 export interface PeriodReadyEmail {
   to: string
   buildingName: string
   periodLabel: string
+  idempotencyKey: string
   csv: {
     filename: string
     content: string
   }
 }
 
-/** Send the period-ready notification with the CSV attached. */
-export async function sendPeriodReadyEmail(_input: PeriodReadyEmail): Promise<void> {
-  throw new NotImplementedError('notifications/email.sendPeriodReadyEmail')
+export async function sendPeriodReadyEmail(input: PeriodReadyEmail): Promise<void> {
+  const env = getEnv()
+  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
+    throw new Error('Falta configurar RESEND_API_KEY o EMAIL_FROM')
+  }
+  const result = await new Resend(env.RESEND_API_KEY).emails.send(
+    {
+      from: env.EMAIL_FROM,
+      to: input.to,
+      subject: `${input.buildingName}: cierre ${input.periodLabel} listo para revisar`,
+      text: `El cierre de ${input.periodLabel} está listo para revisar. Adjuntamos el CSV para el software de expensas.`,
+      attachments: [
+        {
+          filename: input.csv.filename,
+          content: Buffer.from(input.csv.content, 'utf8'),
+          contentType: 'text/csv; charset=utf-8',
+        },
+      ],
+    },
+    { idempotencyKey: input.idempotencyKey },
+  )
+  if (result.error) throw new Error(`Resend: ${result.error.message}`)
 }

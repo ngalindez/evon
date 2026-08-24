@@ -1,32 +1,49 @@
-import { NotImplementedError } from '@/lib/errors'
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 
-/**
- * Cloudflare R2 object storage (S3-compatible).
- *
- * Plain English: generated CSVs and per-Unit PDFs need to live somewhere durable so the building
- * admin can download them. R2 is the chosen bucket. This is a stub — the real client is not wired
- * yet.
- *
- * TODO(evon): real Cloudflare R2 client. Needs @aws-sdk/client-s3 (NOT yet a dependency — must be
- * approved before adding) plus the R2_* env vars (account id, bucket, access key, secret). See
- * CLAUDE.md "File storage".
- */
+import { getEnv } from '@/infra/config/env'
 
-/** A reference to a stored object — its key within the bucket. */
 export interface StoredObject {
   key: string
 }
 
-/** Upload bytes under `key`; resolves to the stored-object reference. */
-export async function putObject(
-  _key: string,
-  _body: Uint8Array,
-  _contentType: string,
-): Promise<StoredObject> {
-  throw new NotImplementedError('storage/r2.putObject')
+let client: S3Client | undefined
+
+function storageConfig() {
+  const env = getEnv()
+  if (!env.R2_ACCOUNT_ID || !env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY || !env.R2_BUCKET) {
+    throw new Error(
+      'Falta configurar R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY o R2_BUCKET',
+    )
+  }
+  return {
+    accountId: env.R2_ACCOUNT_ID,
+    accessKeyId: env.R2_ACCESS_KEY_ID,
+    secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+    bucket: env.R2_BUCKET,
+  }
 }
 
-/** Produce a time-limited signed URL the building admin can use to download `key`. */
-export async function getSignedDownloadUrl(_key: string): Promise<string> {
-  throw new NotImplementedError('storage/r2.getSignedDownloadUrl')
+export async function putObject(
+  key: string,
+  body: Uint8Array,
+  contentType: string,
+): Promise<StoredObject> {
+  const config = storageConfig()
+  client ??= new S3Client({
+    region: 'auto',
+    endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`,
+    credentials: {
+      accessKeyId: config.accessKeyId,
+      secretAccessKey: config.secretAccessKey,
+    },
+  })
+  await client.send(
+    new PutObjectCommand({
+      Bucket: config.bucket,
+      Key: key,
+      Body: body,
+      ContentType: contentType,
+    }),
+  )
+  return { key }
 }

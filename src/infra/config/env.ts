@@ -28,6 +28,8 @@ const envSchema = z.object({
   R2_SECRET_ACCESS_KEY: z.string().optional(),
   R2_BUCKET: z.string().optional(),
 
+  TUYA_API_BASE: z.string().url(),
+
   // Shelly cloud. TODO(evon): exact base URL / auth shape — see CLAUDE.md "Shelly API shape".
   SHELLY_API_BASE: z.string().optional(),
 

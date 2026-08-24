@@ -1,31 +1,36 @@
-import { type Money, money, roundUnitTotal } from '@/lib/money'
+import { argentinaDayStart } from '@/lib/billing-period'
+import { type Money, ZERO, roundKwh, roundUnitTotal } from '@/lib/money'
+import type { DailyPricingRecord } from '@/lib/types'
 
-/**
- * Inputs for pricing one Unit's consumption.
- *
- * Plain English: how many kWh the Unit used, the per-kWh price from the Tariff in effect,
- * and an optional margin expressed as a fraction (0.10 = +10%). MVP runs with margin 0.
- */
-export interface PricingInput {
-  kwh: Money
-  pricePerKwh: Money
-  /** Margin as a fraction of gross (e.g. 0.10 for +10%). Defaults to 0. */
-  margin?: Money
-}
+export type DailyPricingDay = { date: string; kwh: Money }
+export type EffectiveTariff = { id: string; effectiveFrom: Date; pricePerKwh: Money }
 
-/**
- * Compute the amount to bill for one Unit's consumption.
- *
- * gross = kwh x pricePerKwh; then apply margin as a fraction (gross x (1 + margin)).
- * Only the final per-Unit total is rounded (2 decimals, half-up) — intermediate math
- * stays at full precision (see CLAUDE.md "Rounding").
- *
- * TODO(evon): VAT / surcharges / fixed charge + exact margin semantics are provisional —
- * see CLAUDE.md "Detailed tariff rules". MVP: importe = kWh x precio_kwh, margin = 0.
- */
-export function priceConsumption(input: PricingInput): Money {
-  const margin = input.margin ?? money(0)
-  const gross = input.kwh.times(input.pricePerKwh)
-  const withMargin = gross.times(money(1).plus(margin))
-  return roundUnitTotal(withMargin)
+export function priceDailyConsumption(
+  days: DailyPricingDay[],
+  tariffs: EffectiveTariff[],
+): { kwh: Money; amount: Money; breakdown: DailyPricingRecord[] } {
+  let kwh = ZERO
+  let amount = ZERO
+  const breakdown = days.map((day) => {
+    const at = argentinaDayStart(day.date)
+    const tariff = tariffs.reduce<EffectiveTariff | null>(
+      (latest, candidate) =>
+        candidate.effectiveFrom <= at && (!latest || candidate.effectiveFrom > latest.effectiveFrom)
+          ? candidate
+          : latest,
+      null,
+    )
+    if (!tariff) throw new Error(`No hay tarifa vigente para el ${day.date}`)
+    const subtotal = day.kwh.times(tariff.pricePerKwh)
+    kwh = kwh.plus(day.kwh)
+    amount = amount.plus(subtotal)
+    return {
+      date: day.date,
+      kwh: day.kwh.toString(),
+      tariffId: tariff.id,
+      pricePerKwh: tariff.pricePerKwh.toString(),
+      subtotal: subtotal.toString(),
+    }
+  })
+  return { kwh: roundKwh(kwh), amount: roundUnitTotal(amount), breakdown }
 }

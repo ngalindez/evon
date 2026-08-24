@@ -1,31 +1,31 @@
-import type { BillingPeriod, Building, Tariff } from '@prisma/client'
+import type { BillingPeriod, Building } from '@prisma/client'
+import { z } from 'zod'
 
 import { prisma } from '@/infra/db/client'
-import { findEffectiveTariff } from '@/server/tariffs'
+import type { DailyPricingRecord } from '@/lib/types'
 
-/**
- * Period review: everything the /periods CSV-review screen needs for one Building's current
- * month, joined to plain JSON so it can cross the server/client boundary (Prisma `Decimal`
- * values become strings).
- *
- * Plain English: each row in the review table is one Unit. We carry the kWh and the cumulative
- * counter snapshots (if the breaker reports them) so the table can show "Lectura inicial /
- * final" alongside the period consumption.
- */
+const pricingBreakdownSchema = z.array(
+  z.object({
+    date: z.string(),
+    kwh: z.string(),
+    tariffId: z.string(),
+    pricePerKwh: z.string(),
+    subtotal: z.string(),
+  }),
+)
 
 export type PeriodReviewRow = {
-  /** MeterDevice id (also used as React key). */
-  deviceId: string
-  /** Unit label, e.g. "3.º B". */
+  unitId: string
   uf: string
-  /** Cloud-side device id, e.g. "shelly-1a2b". */
-  providerDeviceId: string
-  /** kWh consumed in the period — string-encoded decimal, or null if no reading yet. */
+  devices: Array<{
+    id: string
+    providerDeviceId: string
+    counterStart: string | null
+    counterEnd: string | null
+  }>
   kwh: string | null
-  /** Cumulative counter at the start of the period, if the breaker reports it. */
-  counterStart: string | null
-  /** Cumulative counter at the end of the period, if the breaker reports it. */
-  counterEnd: string | null
+  amount: string | null
+  dailyBreakdown: DailyPricingRecord[]
 }
 
 export type PeriodReview = {
@@ -38,12 +38,6 @@ export type PeriodReview = {
     periodStart: string
     periodEnd: string
   } | null
-  tariff: {
-    id: string
-    pricePerKwh: string
-    margin: string
-    distribuidora: string
-  } | null
   rows: PeriodReviewRow[]
   totals: {
     total: number
@@ -52,102 +46,87 @@ export type PeriodReview = {
   }
 }
 
-function toPlainBuilding(b: Building) {
-  return { id: b.id, name: b.name, distribuidora: b.distribuidora }
-}
-
-function toPlainPeriod(p: BillingPeriod): PeriodReview['period'] {
+function toPlainBuilding(building: Building) {
   return {
-    id: p.id,
-    year: p.year,
-    month: p.month,
-    status: p.status,
-    periodStart: p.periodStart.toISOString(),
-    periodEnd: p.periodEnd.toISOString(),
+    id: building.id,
+    name: building.name,
+    distribuidora: building.distribuidora,
   }
 }
 
-function toPlainTariff(t: Tariff): PeriodReview['tariff'] {
+function toPlainPeriod(period: BillingPeriod): PeriodReview['period'] {
   return {
-    id: t.id,
-    pricePerKwh: t.pricePerKwh.toString(),
-    margin: t.margin.toString(),
-    distribuidora: t.distribuidora,
+    id: period.id,
+    year: period.year,
+    month: period.month,
+    status: period.status,
+    periodStart: period.periodStart.toISOString(),
+    periodEnd: period.periodEnd.toISOString(),
   }
 }
 
-/**
- * Load all data needed to render /periods for one Building's calendar month.
- *
- * No-period and no-reading cases are returned as nulls / empty fields — the page renders the
- * appropriate empty state.
- */
 export async function getPeriodReview(
   buildingId: string,
   selected: { year: number; month: number } = (() => {
-    const n = new Date()
-    return { year: n.getUTCFullYear(), month: n.getUTCMonth() + 1 }
+    const now = new Date()
+    return { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1 }
   })(),
 ): Promise<PeriodReview> {
-  const { year, month } = selected
-  const periodEnd = new Date(Date.UTC(year, month, 1))
-
   const building = await prisma.building.findUnique({ where: { id: buildingId } })
   if (!building) throw new Error(`Building ${buildingId} not found`)
 
-  const [period, devices, tariff] = await Promise.all([
-    prisma.billingPeriod.findUnique({
-      where: { buildingId_year_month: { buildingId, year, month } },
-    }),
-    prisma.meterDevice.findMany({
-      where: { unit: { buildingId } },
-      include: {
-        unit: { select: { label: true } },
+  const period = await prisma.billingPeriod.findUnique({
+    where: {
+      buildingId_year_month: {
+        buildingId,
+        year: selected.year,
+        month: selected.month,
       },
-      orderBy: [{ unit: { label: 'asc' } }],
-    }),
-    findEffectiveTariff(building.distribuidora, periodEnd),
-  ])
+    },
+  })
+  const units = await prisma.unit.findMany({
+    where: { buildingId },
+    include: {
+      meterDevices: { orderBy: { providerDeviceId: 'asc' } },
+      billingLines: period ? { where: { periodId: period.id } } : false,
+    },
+    orderBy: { label: 'asc' },
+  })
+  const readings = period
+    ? await prisma.meterReading.findMany({
+        where: { periodId: period.id },
+        select: { deviceId: true, counterStart: true, counterEnd: true },
+      })
+    : []
+  const readingByDevice = new Map(readings.map((reading) => [reading.deviceId, reading]))
 
-  const readingsByDevice = period
-    ? new Map(
-        (
-          await prisma.meterReading.findMany({
-            where: { periodId: period.id },
-            select: {
-              deviceId: true,
-              kwhConsumed: true,
-              counterStart: true,
-              counterEnd: true,
-            },
-          })
-        ).map((r) => [r.deviceId, r]),
-      )
-    : new Map()
-
-  const rows: PeriodReviewRow[] = devices.map((d) => {
-    const r = readingsByDevice.get(d.id)
+  const rows = units.map((unit): PeriodReviewRow => {
+    const line = unit.billingLines[0]
     return {
-      deviceId: d.id,
-      uf: d.unit.label,
-      providerDeviceId: d.providerDeviceId,
-      kwh: r ? r.kwhConsumed.toString() : null,
-      counterStart: r?.counterStart ? r.counterStart.toString() : null,
-      counterEnd: r?.counterEnd ? r.counterEnd.toString() : null,
+      unitId: unit.id,
+      uf: unit.label,
+      devices: unit.meterDevices.map((device) => {
+        const reading = readingByDevice.get(device.id)
+        return {
+          id: device.id,
+          providerDeviceId: device.providerDeviceId,
+          counterStart: reading?.counterStart?.toString() ?? null,
+          counterEnd: reading?.counterEnd?.toString() ?? null,
+        }
+      }),
+      kwh: line?.kwh.toString() ?? null,
+      amount: line?.amount.toString() ?? null,
+      dailyBreakdown: line ? pricingBreakdownSchema.parse(line.pricingBreakdown) : [],
     }
   })
-
-  const withReading = rows.filter((r) => r.kwh != null).length
+  const withReading = units.filter((unit) =>
+    unit.meterDevices.some((device) => readingByDevice.has(device.id)),
+  ).length
 
   return {
     building: toPlainBuilding(building),
     period: period ? toPlainPeriod(period) : null,
-    tariff: tariff ? toPlainTariff(tariff) : null,
     rows,
-    totals: {
-      total: rows.length,
-      withReading,
-      missing: rows.length - withReading,
-    },
+    totals: { total: rows.length, withReading, missing: rows.length - withReading },
   }
 }

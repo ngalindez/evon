@@ -24,7 +24,6 @@ export default async function EditTariffPage({ params }: { params: Promise<{ id:
           id: tariff.id,
           distribuidora: tariff.distribuidora,
           pricePerKwh: tariff.pricePerKwh.toString(),
-          margin: tariff.margin.toString(),
           effectiveFrom: tariff.effectiveFrom,
         }}
         action={updateTariffAction.bind(null, id)}

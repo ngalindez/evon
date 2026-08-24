@@ -31,7 +31,7 @@ export function Toast({
     if (!autoDismissMs) return
     const timer = window.setTimeout(onDismiss, autoDismissMs)
     return () => window.clearTimeout(timer)
-  }, [autoDismissMs, onDismiss, title, children])
+  }, [autoDismissMs, onDismiss])
 
   if (!mounted) return null
 

@@ -1,14 +1,18 @@
 import { getEnv } from '@/infra/config/env'
+import { prisma } from '@/infra/db/client'
 import { logger } from '@/infra/observability/logger'
+import {
+  previousBillingMonth,
+  runMonthlyCloseForBuilding,
+} from '@/server/orchestration/billing-cycle'
 import { type NextRequest, NextResponse } from 'next/server'
 
 // Never statically optimized — this must run at request time with the live secret.
 export const dynamic = 'force-dynamic'
 
 /**
- * Monthly close cron entrypoint. Vercel Cron calls this on day 1 at 06:00 UTC (vercel.json) and
- * attaches `Authorization: Bearer $CRON_SECRET` automatically. This endpoint is public HTTP, so
- * the secret check is mandatory: without it anyone could trigger billing for every building.
+ * The daily invocation drains one previous-month building at a time. This endpoint is public
+ * HTTP, so the Vercel Cron bearer secret is mandatory.
  */
 export async function GET(request: NextRequest) {
   const provided = request.headers.get('authorization')
@@ -18,8 +22,24 @@ export async function GET(request: NextRequest) {
 
   logger.info('cron: monthly-close invoked')
 
-  // TODO(evon): select the buildings with an open period and process ONE per invocation (to stay
-  // under the serverless time limit), calling runMonthlyCloseForBuilding(buildingId, year, month)
-  // from '@/server/orchestration/billing-cycle'. See CLAUDE.md "Monthly billing cycle".
-  return NextResponse.json({ ok: true, processed: 0 })
+  const target = previousBillingMonth(new Date())
+  const buildings = await prisma.building.findMany({
+    orderBy: { createdAt: 'asc' },
+    select: {
+      id: true,
+      billingPeriods: {
+        where: target,
+        select: { status: true },
+        take: 1,
+      },
+    },
+  })
+  const building = buildings.find(({ billingPeriods }) => {
+    const status = billingPeriods[0]?.status
+    return status == null || status === 'open' || status === 'failed'
+  })
+  if (!building) return NextResponse.json({ ok: true, processed: 0, ...target })
+
+  await runMonthlyCloseForBuilding(building.id, target.year, target.month)
+  return NextResponse.json({ ok: true, processed: 1, buildingId: building.id, ...target })
 }

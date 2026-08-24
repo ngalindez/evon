@@ -2,11 +2,7 @@ import type { BillingPeriod, PeriodStatus } from '@prisma/client'
 
 import { prisma } from '@/infra/db/client'
 
-/**
- * Roll back an approval so the administrator can tweak margin and re-approve.
- *
- * Only `approved` periods can be undone. Once exported, the ledger is final.
- */
+/** Roll back approval to the existing review ledger. Exported periods stay immutable. */
 
 export class UnapproveError extends Error {
   constructor(message: string) {
@@ -48,8 +44,6 @@ export async function unapprovePeriod(input: UnapproveInput): Promise<UnapproveR
 
     const previousStatus = period.status
     assertCanUnapprove(previousStatus)
-
-    await tx.billingLine.deleteMany({ where: { periodId: period.id } })
 
     const updated = await tx.billingPeriod.update({
       where: { id: period.id },

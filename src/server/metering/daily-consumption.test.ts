@@ -1,0 +1,76 @@
+import { money } from '@/lib/money'
+import { describe, expect, it } from 'vitest'
+
+import { type CounterSample, computeDailyConsumption } from './index'
+
+function sample(counterKwh: string, iso: string): CounterSample {
+  return { counterKwh: money(counterKwh), readAt: new Date(iso) }
+}
+
+describe('computeDailyConsumption', () => {
+  it('returns one counter delta for each Argentina calendar day in the period', () => {
+    const days = computeDailyConsumption(
+      [
+        sample('10', '2026-07-01T06:00:00Z'),
+        sample('12.5', '2026-07-02T06:00:00Z'),
+        sample('15', '2026-07-03T06:00:00Z'),
+      ],
+      {
+        from: new Date('2026-07-01T03:00:00Z'),
+        to: new Date('2026-07-03T03:00:00Z'),
+      },
+    )
+
+    expect(
+      days.map((day) => ({
+        date: day.date,
+        kwh: day.kwh.toString(),
+        counterStart: day.counterStart.toString(),
+        counterEnd: day.counterEnd.toString(),
+      })),
+    ).toEqual([
+      { date: '2026-07-01', kwh: '2.5', counterStart: '10', counterEnd: '12.5' },
+      { date: '2026-07-02', kwh: '2.5', counterStart: '12.5', counterEnd: '15' },
+    ])
+  })
+
+  it('rejects a period with a missing daily sample', () => {
+    expect(() =>
+      computeDailyConsumption(
+        [sample('10', '2026-07-01T06:00:00Z'), sample('15', '2026-07-03T06:00:00Z')],
+        {
+          from: new Date('2026-07-01T03:00:00Z'),
+          to: new Date('2026-07-03T03:00:00Z'),
+        },
+      ),
+    ).toThrow('Faltan lecturas diarias para: 2026-07-02')
+  })
+
+  it('rejects a counter reset because the lost consumption cannot be billed safely', () => {
+    expect(() =>
+      computeDailyConsumption(
+        [sample('10', '2026-07-01T06:00:00Z'), sample('2', '2026-07-02T06:00:00Z')],
+        {
+          from: new Date('2026-07-01T03:00:00Z'),
+          to: new Date('2026-07-02T03:00:00Z'),
+        },
+      ),
+    ).toThrow('El contador retrocedió el 2026-07-01')
+  })
+
+  it('rounds once after summing multiple samples in a day', () => {
+    const [day] = computeDailyConsumption(
+      [
+        sample('10', '2026-07-01T06:00:00Z'),
+        sample('10.0006', '2026-07-01T12:00:00Z'),
+        sample('10.0012', '2026-07-02T06:00:00Z'),
+      ],
+      {
+        from: new Date('2026-07-01T03:00:00Z'),
+        to: new Date('2026-07-02T03:00:00Z'),
+      },
+    )
+
+    expect(day.kwh.toString()).toBe('0.001')
+  })
+})

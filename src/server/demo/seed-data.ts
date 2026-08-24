@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client'
 
 import { encryptCredentials } from '@/infra/crypto'
+import { billingPeriodWindow } from '@/lib/billing-period'
 import { ZERO, money, roundUnitTotal } from '@/lib/money'
 
 /**
@@ -8,8 +9,7 @@ import { ZERO, money, roundUnitTotal } from '@/lib/money'
  *
  * Plain English: wipes every business table, then plants three Buildings of varying size with
  * past + current BillingPeriods. Older periods are already approved (billing_lines persisted);
- * the current month is left open with a few missing readings so the demo can walk through
- * margin + approval + CSV download.
+ * the current month is left open with a few missing readings.
  *
  * Idempotent — running it twice leaves the database in the same state.
  */
@@ -26,7 +26,6 @@ type BuildingSeed = {
   address: string
   distribuidora: 'EDESUR' | 'EDENOR'
   pricePerKwh: string
-  margin: string
   provider: 'shelly' | 'tuya' | 'ewelink'
   connectionLabel: string
   units: UnitSeed[]
@@ -39,7 +38,6 @@ const TORRES: BuildingSeed = {
   address: 'Av. Libertador 4820, CABA',
   distribuidora: 'EDESUR',
   pricePerKwh: '84.020000',
-  margin: '0.08',
   provider: 'shelly',
   connectionLabel: 'Shelly Cloud — Torres del Río',
   units: [
@@ -67,7 +65,6 @@ const BELGRANO: BuildingSeed = {
   address: 'Cabildo 2310, CABA',
   distribuidora: 'EDESUR',
   pricePerKwh: '84.020000',
-  margin: '0.05',
   provider: 'tuya',
   connectionLabel: 'Tuya Cloud — Belgrano',
   units: [
@@ -88,7 +85,6 @@ const SAN_MARTIN: BuildingSeed = {
   address: 'Av. Santa Fe 950, CABA',
   distribuidora: 'EDENOR',
   pricePerKwh: '78.500000',
-  margin: '0.10',
   provider: 'ewelink',
   connectionLabel: 'eWeLink Cloud — San Martín',
   units: [
@@ -150,7 +146,6 @@ export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
       data: {
         distribuidora,
         pricePerKwh: price,
-        margin: '0.00',
         effectiveFrom: new Date(Date.UTC(new Date().getUTCFullYear() - 1, 0, 1)),
       },
     })
@@ -212,15 +207,13 @@ export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
     const periodCount = seed.history.length
     const oldestOffset = -(periodCount - 1)
     const tariffId = tariffs.get(seed.distribuidora)
-    const margin = money(seed.margin)
     const price = money(seed.pricePerKwh)
-    const onePlusMargin = money(1).plus(margin)
+    if (!tariffId) throw new Error(`Missing tariff for ${seed.distribuidora}`)
 
     for (let i = 0; i < periodCount; i += 1) {
       const offset = oldestOffset + i
       const { year, month } = shiftMonth(curYear, curMonth, offset)
-      const periodStart = new Date(Date.UTC(year, month - 1, 1))
-      const periodEnd = new Date(Date.UTC(year, month, 1))
+      const { from: periodStart, to: periodEnd } = billingPeriodWindow(year, month)
       const isCurrent = i === periodCount - 1
       const status = isCurrent ? 'open' : 'approved'
       const approvedAt = isCurrent ? null : new Date(Date.UTC(year, month, 2, 6, 30))
@@ -253,6 +246,14 @@ export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
               periodId: period.id,
               deviceId: device.id,
               kwhConsumed: kwh.toFixed(3),
+              dailyBreakdown: [
+                {
+                  date: `${year}-${String(month).padStart(2, '0')}-01`,
+                  kwh: kwh.toFixed(3),
+                  counterStart: '0',
+                  counterEnd: kwh.toFixed(3),
+                },
+              ],
               rawPayload: { source: 'seed', kwh },
               readAt,
             },
@@ -263,15 +264,22 @@ export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
         if (!isCurrent) {
           // For approved past periods, persist billing_lines (so /periods/history shows totals).
           const kwhDec = kwh != null ? money(kwh.toString()) : ZERO
-          const amount = roundUnitTotal(kwhDec.times(price).times(onePlusMargin))
+          const amount = roundUnitTotal(kwhDec.times(price))
           await prisma.billingLine.create({
             data: {
               periodId: period.id,
               unitId: unit.id,
               kwh: kwhDec.toString(),
-              pricePerKwh: price.toString(),
               amount: amount.toString(),
-              tariffId,
+              pricingBreakdown: [
+                {
+                  date: `${year}-${String(month).padStart(2, '0')}-01`,
+                  kwh: kwhDec.toString(),
+                  tariffId,
+                  pricePerKwh: price.toString(),
+                  subtotal: kwhDec.times(price).toString(),
+                },
+              ],
             },
           })
         }
