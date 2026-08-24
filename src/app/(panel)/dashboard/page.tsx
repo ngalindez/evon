@@ -28,11 +28,6 @@ const MONTH_NAMES = [
   'diciembre',
 ]
 
-function formatMarginPct(margin: { toNumber(): number } | null): string {
-  if (!margin) return '—'
-  return `${Math.round(margin.toNumber() * 100)}%`
-}
-
 export default async function DashboardPage() {
   // TODO(evon): once auth is wired, replace getActiveBuilding() with the admin's selected
   // building (requireBuildingAdmin() + building switcher).
@@ -59,7 +54,7 @@ export default async function DashboardPage() {
   const selectedPeriod = await getActivePeriod()
   const monthLabel = MONTH_NAMES[selectedPeriod.month - 1]
   const summary = await getDashboardSummary(building.id, selectedPeriod)
-  const { period, tariff, rows, totals } = summary
+  const { period, rows, totals } = summary
 
   const periodEndStr = period
     ? period.periodEnd.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })
@@ -119,11 +114,9 @@ export default async function DashboardPage() {
         </Card>
         <Card padded>
           <Stat
-            label="Tarifa aplicada"
-            value={tariff ? fmtMoney(tariff.pricePerKwh.toNumber()) : '—'}
-            mono
-            unit="/kWh"
-            footnote={tariff ? building.distribuidora : 'Sin tarifa vigente'}
+            label="Valorización"
+            value={period?.processedAt ? 'Diaria' : '—'}
+            footnote={period?.processedAt ? building.distribuidora : 'Pendiente de cierre'}
           />
         </Card>
       </div>
@@ -135,7 +128,7 @@ export default async function DashboardPage() {
               ? `Período de ${monthLabel} ${selectedPeriod.year}`
               : `Sin período abierto para ${monthLabel}`
           }
-          subtitle={`${totals.total} dispositivos · margen ${formatMarginPct(tariff?.margin ?? null)}`}
+          subtitle={`${totals.total} dispositivos · tarifa vigente por día`}
           action={
             period && periodEndStr ? <Badge tone="brand">CSV listo al {periodEndStr}</Badge> : null
           }

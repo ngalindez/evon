@@ -2,7 +2,7 @@
 
 import { Button } from '@/components/ds/Button'
 import { Toast } from '@/components/panel/Toast'
-import { readActionFailureMessage, type ReadActionResult } from '@/lib/read-action-result'
+import { type ReadActionResult, readActionFailureMessage } from '@/lib/read-action-result'
 import { RefreshCw } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import type { ReactNode } from 'react'
@@ -64,7 +64,7 @@ export function ReadNowButton({ action, children }: Props) {
         {children}
       </div>
       {error && (
-        <Toast tone="danger" title="Lectura fallida" onDismiss={dismissError}>
+        <Toast key={error} tone="danger" title="Lectura fallida" onDismiss={dismissError}>
           {error}
         </Toast>
       )}

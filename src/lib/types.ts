@@ -51,3 +51,18 @@ export interface CounterReading {
   readAt: Date
   raw: unknown
 }
+
+export type DailyConsumptionRecord = {
+  date: string
+  kwh: string
+  counterStart: string
+  counterEnd: string
+}
+
+export type DailyPricingRecord = {
+  date: string
+  kwh: string
+  tariffId: string
+  pricePerKwh: string
+  subtotal: string
+}

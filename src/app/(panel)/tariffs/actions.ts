@@ -9,7 +9,7 @@ import { createTariff, deleteTariff, updateTariff } from '@/server/tariffs'
 /**
  * Server actions backing the Tariffs CRUD pages.
  *
- * Plain English: prices and margins arrive as strings in `Decimal(12, 6)` shape — preserving
+ * Plain English: prices arrive as strings in `Decimal(12, 6)` shape — preserving
  * them as strings (no Number parsing) avoids float drift before they hit Prisma. Effective
  * dates are interpreted as UTC midnight on the supplied calendar day.
  */
@@ -27,7 +27,6 @@ const decimalString = (max: number) =>
 const tariffSchema = z.object({
   distribuidora: z.string().trim().min(1, 'Distribuidora requerida').max(60),
   pricePerKwh: decimalString(12),
-  margin: decimalString(12),
   effectiveFrom: z
     .string()
     .min(1, 'Fecha requerida')
@@ -41,7 +40,6 @@ function parseForm(formData: FormData) {
   return tariffSchema.safeParse({
     distribuidora: formData.get('distribuidora')?.toString() ?? '',
     pricePerKwh: formData.get('pricePerKwh')?.toString() ?? '',
-    margin: formData.get('margin')?.toString() ?? '',
     effectiveFrom: formData.get('effectiveFrom')?.toString() ?? '',
   })
 }

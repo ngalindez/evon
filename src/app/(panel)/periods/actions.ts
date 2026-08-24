@@ -10,7 +10,6 @@ const approveSchema = z.object({
   buildingId: z.string().min(1),
   year: z.coerce.number().int().min(2000).max(2100),
   month: z.coerce.number().int().min(1).max(12),
-  margin: z.string().optional(),
 })
 
 export type PeriodMutationResult =
@@ -21,15 +20,13 @@ export type ApprovePeriodResult = PeriodMutationResult
 export type UnapprovePeriodResult = PeriodMutationResult
 
 /**
- * Approve the current Building's period for (year, month). Margin override (the chip selection)
- * comes in as a string; falls back to the tariff default if missing.
+ * Approve the current Building's already-priced period for (year, month).
  */
 export async function approvePeriodAction(formData: FormData): Promise<ApprovePeriodResult> {
   const parsed = approveSchema.safeParse({
     buildingId: formData.get('buildingId'),
     year: formData.get('year'),
     month: formData.get('month'),
-    margin: formData.get('margin') ?? undefined,
   })
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? 'Datos inválidos' }
@@ -40,7 +37,6 @@ export async function approvePeriodAction(formData: FormData): Promise<ApprovePe
       buildingId: parsed.data.buildingId,
       year: parsed.data.year,
       month: parsed.data.month,
-      marginOverride: parsed.data.margin,
     })
     return {
       ok: true,

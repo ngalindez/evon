@@ -5,9 +5,9 @@ import { getConnector } from '@/connectors/registry'
 import { decryptCredentials } from '@/infra/crypto'
 import { prisma } from '@/infra/db/client'
 import { logger } from '@/infra/observability/logger'
-import { NotImplementedError } from '@/lib/errors'
-import { money } from '@/lib/money'
-import type { ConsumptionWindow } from '@/lib/types'
+import { argentinaClock, argentinaDateKey } from '@/lib/billing-period'
+import { ZERO, money, roundKwh } from '@/lib/money'
+import type { ConsumptionWindow, DailyConsumptionRecord } from '@/lib/types'
 
 /**
  * Metering: read cumulative counters from the breakers' clouds and store them.
@@ -114,6 +114,14 @@ export async function pollAllDevices(): Promise<{ total: number; ok: number; fai
   return { total: devices.length, ok, failed }
 }
 
+export async function readBuildingCounters(buildingId: string): Promise<void> {
+  const devices = await prisma.meterDevice.findMany({
+    where: { unit: { buildingId } },
+    select: { id: true },
+  })
+  for (const device of devices) await readDeviceCounter(device.id)
+}
+
 export type Granularity = 'day' | 'week' | 'month'
 
 export type UsageBucket = {
@@ -125,12 +133,8 @@ export type UsageBucket = {
   kwh: number
 }
 
-// ponytail: ART is a fixed UTC-3 offset (no DST since 2009), so we shift then read UTC parts
-// instead of pulling a tz library. Revisit if Argentina reintroduces DST.
-const ART_OFFSET_MS = 3 * 60 * 60 * 1000
-
 function bucketOf(readAt: Date, granularity: Granularity): { key: string; label: string } {
-  const art = new Date(readAt.getTime() - ART_OFFSET_MS)
+  const art = argentinaClock(readAt)
   const y = art.getUTCFullYear()
   const m = art.getUTCMonth() + 1
   const d = art.getUTCDate()
@@ -162,6 +166,67 @@ const MAX_BUCKETS: Record<Granularity, number> = { day: 30, week: 12, month: 12 
  */
 /** One cumulative-counter snapshot — the pure inputs to {@link computeUsageSeries}. */
 export type CounterSample = { counterKwh: Prisma.Decimal; readAt: Date }
+
+export type DailyConsumption = {
+  date: string
+  kwh: Prisma.Decimal
+  counterStart: Prisma.Decimal
+  counterEnd: Prisma.Decimal
+}
+
+function dateKeysInWindow(window: ConsumptionWindow): string[] {
+  const keys: string[] = []
+  const last = argentinaDateKey(new Date(window.to.getTime() - 1))
+  let key = argentinaDateKey(window.from)
+  while (key <= last) {
+    keys.push(key)
+    const next = new Date(`${key}T00:00:00Z`)
+    next.setUTCDate(next.getUTCDate() + 1)
+    key = next.toISOString().slice(0, 10)
+  }
+  return keys
+}
+
+export function computeDailyConsumption(
+  samples: CounterSample[],
+  window: ConsumptionWindow,
+): DailyConsumption[] {
+  const expectedDates = dateKeysInWindow(window)
+  const expected = new Set(expectedDates)
+  const days = new Map<string, DailyConsumption>()
+
+  for (let i = 1; i < samples.length; i++) {
+    const previous = samples[i - 1]
+    const current = samples[i]
+    const date = argentinaDateKey(previous.readAt)
+    if (!expected.has(date)) continue
+    if (current.counterKwh.lessThan(previous.counterKwh)) {
+      throw new Error(`El contador retrocedió el ${date}`)
+    }
+    const delta = money(current.counterKwh).minus(previous.counterKwh)
+    const day = days.get(date)
+    if (day) {
+      day.kwh = day.kwh.plus(delta)
+      day.counterEnd = current.counterKwh
+    } else {
+      days.set(date, {
+        date,
+        kwh: delta,
+        counterStart: previous.counterKwh,
+        counterEnd: current.counterKwh,
+      })
+    }
+  }
+
+  const missing = expectedDates.filter((date) => !days.has(date))
+  if (missing.length > 0) {
+    throw new Error(`Faltan lecturas diarias para: ${missing.join(', ')}`)
+  }
+  return expectedDates.map((date) => {
+    const day = days.get(date) as DailyConsumption
+    return { ...day, kwh: roundKwh(day.kwh) }
+  })
+}
 
 /** Pure bucketing of counter snapshots into per-period usage. Exported for testing. */
 export function computeUsageSeries(
@@ -199,15 +264,74 @@ export async function getUsageSeries(
   return computeUsageSeries(samples, granularity)
 }
 
-/** Read consumption for all of a Building's devices over the window and persist Readings. */
-export async function readConsumptionForBuilding(
-  buildingId: string,
-  window: ConsumptionWindow,
-): Promise<void> {
-  // TODO(evon): billing close. Aggregate meter_samples into a per-period MeterReading (counter
-  // delta over [periodStart, periodEnd)) and price it. Separate from this push — see CLAUDE.md
-  // "Monthly billing cycle" step 2.
-  void buildingId
-  void window
-  throw new NotImplementedError('readConsumptionForBuilding')
+export async function readConsumptionForPeriod(periodId: string): Promise<void> {
+  const period = await prisma.billingPeriod.findUnique({ where: { id: periodId } })
+  if (!period) throw new Error(`BillingPeriod ${periodId} no existe`)
+
+  const devices = await prisma.meterDevice.findMany({
+    where: { unit: { buildingId: period.buildingId } },
+    include: {
+      samples: {
+        where: {
+          readAt: {
+            gte: period.periodStart,
+            lt: new Date(period.periodEnd.getTime() + 24 * 60 * 60 * 1000),
+          },
+        },
+        orderBy: { readAt: 'asc' },
+      },
+    },
+  })
+
+  const readings = devices.map((device) => {
+    const daily = computeDailyConsumption(device.samples, {
+      from: period.periodStart,
+      to: period.periodEnd,
+    })
+    const kwhConsumed = daily.reduce((total, day) => total.plus(day.kwh), ZERO)
+    const dailyBreakdown: DailyConsumptionRecord[] = daily.map((day) => ({
+      date: day.date,
+      kwh: day.kwh.toString(),
+      counterStart: day.counterStart.toString(),
+      counterEnd: day.counterEnd.toString(),
+    }))
+    const first = daily[0]
+    const last = daily.at(-1)
+    const latestSample = device.samples.at(-1)
+    if (!first || !last || !latestSample) {
+      throw new Error(`No hay lecturas para el dispositivo ${device.providerDeviceId}`)
+    }
+    return {
+      deviceId: device.id,
+      kwhConsumed: roundKwh(kwhConsumed).toString(),
+      counterStart: first.counterStart.toString(),
+      counterEnd: last.counterEnd.toString(),
+      dailyBreakdown,
+      rawPayload: device.samples.map((sample) => ({
+        sampleId: sample.id,
+        readAt: sample.readAt.toISOString(),
+        payload: sample.rawPayload,
+      })),
+      readAt: latestSample.readAt,
+    }
+  })
+
+  await prisma.$transaction(
+    readings.map((reading) =>
+      prisma.meterReading.upsert({
+        where: { periodId_deviceId: { periodId, deviceId: reading.deviceId } },
+        create: {
+          periodId,
+          ...reading,
+          dailyBreakdown: reading.dailyBreakdown as Prisma.InputJsonValue,
+          rawPayload: reading.rawPayload as Prisma.InputJsonValue,
+        },
+        update: {
+          ...reading,
+          dailyBreakdown: reading.dailyBreakdown as Prisma.InputJsonValue,
+          rawPayload: reading.rawPayload as Prisma.InputJsonValue,
+        },
+      }),
+    ),
+  )
 }

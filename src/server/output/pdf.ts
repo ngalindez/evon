@@ -1,9 +1,5 @@
-import { NotImplementedError } from '@/lib/errors'
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 
-/**
- * Inputs for a per-Unit detail PDF: which Building and Unit, the Billing period label, and the
- * billed kWh + amount (both as exact strings, never floats).
- */
 export interface UnitPdfInput {
   buildingName: string
   unitLabel: string
@@ -12,13 +8,35 @@ export interface UnitPdfInput {
   amount: string
 }
 
-/**
- * Render the per-Unit detail PDF for a Billing period.
- *
- * TODO(evon): choose a PDF library — NOT part of the CLAUDE.md stack, so it must be approved
- * before adding — and render the per-Unit detail document. Stubbed for now.
- */
 export async function generateUnitPdf(input: UnitPdfInput): Promise<Uint8Array> {
-  void input
-  throw new NotImplementedError('generateUnitPdf')
+  const pdf = await PDFDocument.create()
+  const page = pdf.addPage([595, 842])
+  const regular = await pdf.embedFont(StandardFonts.Helvetica)
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
+  const dark = rgb(0.08, 0.11, 0.16)
+  const muted = rgb(0.36, 0.4, 0.47)
+
+  page.drawText('EVON', { x: 48, y: 780, size: 12, font: bold, color: rgb(0.2, 0.55, 0.3) })
+  page.drawText('Detalle de consumo eléctrico', {
+    x: 48,
+    y: 742,
+    size: 24,
+    font: bold,
+    color: dark,
+  })
+  page.drawText(input.buildingName, { x: 48, y: 706, size: 14, font: regular, color: muted })
+
+  const rows = [
+    ['Unidad', input.unitLabel],
+    ['Período', input.periodLabel],
+    ['Consumo', `${input.kwh} kWh`],
+    ['Total', `$ ${input.amount}`],
+  ]
+  rows.forEach(([label, value], index) => {
+    const y = 640 - index * 58
+    page.drawText(label, { x: 48, y, size: 11, font: regular, color: muted })
+    page.drawText(value, { x: 190, y, size: 15, font: bold, color: dark })
+  })
+
+  return pdf.save()
 }

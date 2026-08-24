@@ -24,7 +24,9 @@ describe('toUserFacingError', () => {
   })
 
   it('keeps already readable Spanish messages', () => {
-    expect(toUserFacingError('Dispositivo abc no encontrado.')).toBe('Dispositivo abc no encontrado.')
+    expect(toUserFacingError('Dispositivo abc no encontrado.')).toBe(
+      'Dispositivo abc no encontrado.',
+    )
   })
 })
 
@@ -35,7 +37,10 @@ describe('readActionFailureMessage', () => {
 
   it('sanitizes server error messages on ok:false', () => {
     expect(
-      readActionFailureMessage({ ok: false, error: 'TODO(evon): ShellyConnector.readCounter' }, undefined),
+      readActionFailureMessage(
+        { ok: false, error: 'TODO(evon): ShellyConnector.readCounter' },
+        undefined,
+      ),
     ).toBe('Todavía no podemos conectar con Shelly Cloud.')
   })
 
@@ -44,8 +49,8 @@ describe('readActionFailureMessage', () => {
   })
 
   it('sanitizes thrown Error messages', () => {
-    expect(readActionFailureMessage(undefined, new Error('TODO(evon): ShellyConnector.authenticate'))).toBe(
-      'Todavía no podemos conectar con Shelly Cloud.',
-    )
+    expect(
+      readActionFailureMessage(undefined, new Error('TODO(evon): ShellyConnector.authenticate')),
+    ).toBe('Todavía no podemos conectar con Shelly Cloud.')
   })
 })

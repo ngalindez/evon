@@ -1,23 +1,15 @@
 import { buildCsvForPeriod } from '@/server/output'
-import { type NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 
 export const dynamic = 'force-dynamic'
 
-/**
- * GET /api/periods/[id]/csv?margin=0.08
- *
- * Plain English: streams the period's CSV as a download. Optional `margin` query overrides the
- * tariff default when the period hasn't been approved yet — that's how the chip on the review
- * screen flows through to the file.
- */
 export async function GET(
-  req: NextRequest,
+  _request: Request,
   ctx: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
   const { id } = await ctx.params
-  const margin = req.nextUrl.searchParams.get('margin') ?? undefined
   try {
-    const csv = await buildCsvForPeriod(id, { marginOverride: margin })
+    const csv = await buildCsvForPeriod(id)
     return new NextResponse(csv.body, {
       status: 200,
       headers: {

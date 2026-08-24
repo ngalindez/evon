@@ -34,7 +34,6 @@ async function main() {
     buildingId: building.id,
     year,
     month,
-    marginOverride: '0.08',
   })
   console.log(`approvePeriod: ${(performance.now() - t1).toFixed(0)}ms`)
 

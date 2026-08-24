@@ -151,12 +151,7 @@ model Tariff {
   id            String   @id @default(cuid())
   distribuidora String
   pricePerKwh   Decimal  @map("price_per_kwh") @db.Decimal(12, 6)
-  // TODO(evon): margin = 0 for the MVP. VAT / surcharges / fixed charge are undecided — see
-  // CLAUDE.md "Detailed tariff rules".
-  margin        Decimal  @default(0) @db.Decimal(12, 6)
   effectiveFrom DateTime @map("effective_from") @db.Timestamptz
-
-  billingLines BillingLine[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -212,6 +207,7 @@ model MeterReading {
   // TODO(evon): cumulative vs interval is unconfirmed — see CLAUDE.md "Shelly API shape".
   counterStart Decimal? @map("counter_start") @db.Decimal(14, 3)
   counterEnd   Decimal? @map("counter_end") @db.Decimal(14, 3)
+  dailyBreakdown Json   @map("daily_breakdown")
 
   // The cloud's raw response, kept verbatim for traceability / amount reconstruction.
   rawPayload Json     @map("raw_payload")
@@ -258,13 +254,10 @@ model BillingLine {
   // TODO(evon): final concept wording per the pilot's statement.
   concept String  @default("Carga vehiculo electrico")
   kwh     Decimal @db.Decimal(12, 3)
-  // Tariff actually applied, kept for traceability (reconstruct amount from raw reading + this).
-  pricePerKwh Decimal @map("price_per_kwh") @db.Decimal(12, 6)
   // Final per-unit total: rounded HALF_UP to 2dp (the ONLY rounding step). See CLAUDE.md.
-  amount   Decimal @db.Decimal(12, 2)
-  detail   String?
-  tariffId String? @map("tariff_id")
-  tariff   Tariff? @relation(fields: [tariffId], references: [id], onDelete: SetNull)
+  amount           Decimal @db.Decimal(12, 2)
+  pricingBreakdown Json    @map("pricing_breakdown")
+  detail           String?
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
