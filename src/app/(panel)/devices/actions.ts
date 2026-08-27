@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 
 import { logger } from '@/infra/observability/logger'
+import { type ReadActionResult, toUserFacingError } from '@/lib/read-action-result'
 import { createMeterDevice, deleteMeterDevice, updateMeterDevice } from '@/server/catalog'
 import { readDeviceCounter } from '@/server/metering'
 
@@ -65,14 +66,15 @@ export async function updateDeviceAction(
 }
 
 /** "Leer ahora": read the device's current cumulative counter and store a sample. */
-export async function triggerReadAction(id: string): Promise<DeviceActionResult> {
+export async function triggerReadAction(id: string): Promise<ReadActionResult> {
   try {
     await readDeviceCounter(id)
   } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : 'No se pudo leer el dispositivo',
-    }
+    logger.warn('manual device read failed', {
+      deviceId: id,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return { ok: false, error: toUserFacingError(err) }
   }
   revalidatePath(`/devices/${id}`)
   revalidatePath('/devices')

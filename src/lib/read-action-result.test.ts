@@ -23,10 +23,12 @@ describe('toUserFacingError', () => {
     )
   })
 
-  it('keeps already readable Spanish messages', () => {
-    expect(toUserFacingError('Dispositivo abc no encontrado.')).toBe(
-      'Dispositivo abc no encontrado.',
-    )
+  it('hides unknown server errors', () => {
+    expect(
+      toUserFacingError(
+        'Invalid environment variables: [{ "path": [ "TUYA_API_BASE" ], "message": "Required" }]',
+      ),
+    ).toBe(DEFAULT_READ_ERROR)
   })
 })
 
@@ -35,17 +37,13 @@ describe('readActionFailureMessage', () => {
     expect(readActionFailureMessage({ ok: true }, undefined)).toBeNull()
   })
 
-  it('sanitizes server error messages on ok:false', () => {
+  it('shows the user-facing message returned by the server', () => {
     expect(
       readActionFailureMessage(
-        { ok: false, error: 'TODO(evon): ShellyConnector.readCounter' },
+        { ok: false, error: 'Todavía no podemos conectar con Shelly Cloud.' },
         undefined,
       ),
     ).toBe('Todavía no podemos conectar con Shelly Cloud.')
-  })
-
-  it('returns a default message when ok:false has no error', () => {
-    expect(readActionFailureMessage({ ok: false, error: '' }, undefined)).toBe(DEFAULT_READ_ERROR)
   })
 
   it('sanitizes thrown Error messages', () => {

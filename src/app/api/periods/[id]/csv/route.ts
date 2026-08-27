@@ -1,3 +1,4 @@
+import { logger } from '@/infra/observability/logger'
 import { buildCsvForPeriod } from '@/server/output'
 import { NextResponse } from 'next/server'
 
@@ -19,6 +20,10 @@ export async function GET(
       },
     })
   } catch (err) {
-    return NextResponse.json({ error: (err as Error).message }, { status: 400 })
+    logger.error('period CSV generation failed', {
+      periodId: id,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return NextResponse.json({ error: 'No se pudo generar el CSV.' }, { status: 500 })
   }
 }
