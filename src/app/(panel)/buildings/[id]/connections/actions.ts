@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 
+import { logger } from '@/infra/observability/logger'
 import {
   createCloudConnection,
   deleteCloudConnection,
@@ -50,7 +51,12 @@ export async function createConnectionAction(
   try {
     await createCloudConnection(buildingId, parsed.data)
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'No se pudo crear la conexión' }
+    logger.warn('cloud connection create failed', {
+      buildingId,
+      provider: parsed.data.provider,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return { ok: false, error: 'No se pudo guardar la conexión.' }
   }
   revalidatePath(`/buildings/${buildingId}/connections`)
   revalidatePath('/buildings')
@@ -69,10 +75,13 @@ export async function updateConnectionAction(
   try {
     await updateCloudConnection(connectionId, parsed.data)
   } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : 'No se pudo actualizar la conexión',
-    }
+    logger.warn('cloud connection update failed', {
+      buildingId,
+      connectionId,
+      provider: parsed.data.provider,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return { ok: false, error: 'No se pudo guardar la conexión.' }
   }
   revalidatePath(`/buildings/${buildingId}/connections`)
   redirect(`/buildings/${buildingId}/connections`)

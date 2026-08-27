@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 
 import { prisma } from '@/infra/db/client'
+import { logger } from '@/infra/observability/logger'
 import { seedDemoData } from '@/server/demo/seed-data'
 
 export type ReseedResult =
@@ -21,6 +22,9 @@ export async function reseedDemoAction(): Promise<ReseedResult> {
       readings: summary.readings,
     }
   } catch (err) {
-    return { ok: false, error: (err as Error).message }
+    logger.error('demo reseed failed', {
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return { ok: false, error: 'No se pudieron recargar los datos demo.' }
   }
 }
