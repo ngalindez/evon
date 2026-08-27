@@ -1,4 +1,4 @@
-import type { CloudConnection, MeterSample } from '@prisma/client'
+import type { BillingPeriod, CloudConnection, MeterSample } from '@prisma/client'
 import type { Prisma, Provider } from '@prisma/client'
 
 import { getConnector } from '@/connectors/registry'
@@ -7,7 +7,7 @@ import { prisma } from '@/infra/db/client'
 import { logger } from '@/infra/observability/logger'
 import { argentinaClock, argentinaDateKey } from '@/lib/billing-period'
 import { ZERO, money, roundKwh } from '@/lib/money'
-import type { ConsumptionWindow, DailyConsumptionRecord } from '@/lib/types'
+import type { ConsumptionWindow } from '@/lib/types'
 
 /**
  * Metering: read cumulative counters from the breakers' clouds and store them.
@@ -264,13 +264,23 @@ export async function getUsageSeries(
   return computeUsageSeries(samples, granularity)
 }
 
-export async function readConsumptionForPeriod(periodId: string): Promise<void> {
-  const period = await prisma.billingPeriod.findUnique({ where: { id: periodId } })
-  if (!period) throw new Error(`BillingPeriod ${periodId} no existe`)
+export type PeriodDeviceConsumption = {
+  deviceId: string
+  kwh: Prisma.Decimal
+  counterStart: Prisma.Decimal
+  counterEnd: Prisma.Decimal
+  dailyBreakdown: DailyConsumption[]
+}
 
+export async function derivePeriodConsumption(
+  period: Pick<BillingPeriod, 'buildingId' | 'periodStart' | 'periodEnd'>,
+  { allowIncomplete = false }: { allowIncomplete?: boolean } = {},
+): Promise<PeriodDeviceConsumption[]> {
   const devices = await prisma.meterDevice.findMany({
     where: { unit: { buildingId: period.buildingId } },
-    include: {
+    select: {
+      id: true,
+      providerDeviceId: true,
       samples: {
         where: {
           readAt: {
@@ -279,59 +289,33 @@ export async function readConsumptionForPeriod(periodId: string): Promise<void> 
           },
         },
         orderBy: { readAt: 'asc' },
+        select: { counterKwh: true, readAt: true },
       },
     },
   })
 
-  const readings = devices.map((device) => {
-    const daily = computeDailyConsumption(device.samples, {
-      from: period.periodStart,
-      to: period.periodEnd,
-    })
-    const kwhConsumed = daily.reduce((total, day) => total.plus(day.kwh), ZERO)
-    const dailyBreakdown: DailyConsumptionRecord[] = daily.map((day) => ({
-      date: day.date,
-      kwh: day.kwh.toString(),
-      counterStart: day.counterStart.toString(),
-      counterEnd: day.counterEnd.toString(),
-    }))
-    const first = daily[0]
-    const last = daily.at(-1)
-    const latestSample = device.samples.at(-1)
-    if (!first || !last || !latestSample) {
-      throw new Error(`No hay lecturas para el dispositivo ${device.providerDeviceId}`)
+  const consumptions: PeriodDeviceConsumption[] = []
+  for (const device of devices) {
+    try {
+      const dailyBreakdown = computeDailyConsumption(device.samples, {
+        from: period.periodStart,
+        to: period.periodEnd,
+      })
+      const first = dailyBreakdown[0]
+      const last = dailyBreakdown.at(-1)
+      if (!first || !last) {
+        throw new Error(`No hay lecturas para el dispositivo ${device.providerDeviceId}`)
+      }
+      consumptions.push({
+        deviceId: device.id,
+        kwh: roundKwh(dailyBreakdown.reduce((total, day) => total.plus(day.kwh), ZERO)),
+        counterStart: first.counterStart,
+        counterEnd: last.counterEnd,
+        dailyBreakdown,
+      })
+    } catch (error) {
+      if (!allowIncomplete) throw error
     }
-    return {
-      deviceId: device.id,
-      kwhConsumed: roundKwh(kwhConsumed).toString(),
-      counterStart: first.counterStart.toString(),
-      counterEnd: last.counterEnd.toString(),
-      dailyBreakdown,
-      rawPayload: device.samples.map((sample) => ({
-        sampleId: sample.id,
-        readAt: sample.readAt.toISOString(),
-        payload: sample.rawPayload,
-      })),
-      readAt: latestSample.readAt,
-    }
-  })
-
-  await prisma.$transaction(
-    readings.map((reading) =>
-      prisma.meterReading.upsert({
-        where: { periodId_deviceId: { periodId, deviceId: reading.deviceId } },
-        create: {
-          periodId,
-          ...reading,
-          dailyBreakdown: reading.dailyBreakdown as Prisma.InputJsonValue,
-          rawPayload: reading.rawPayload as Prisma.InputJsonValue,
-        },
-        update: {
-          ...reading,
-          dailyBreakdown: reading.dailyBreakdown as Prisma.InputJsonValue,
-          rawPayload: reading.rawPayload as Prisma.InputJsonValue,
-        },
-      }),
-    ),
-  )
+  }
+  return consumptions
 }

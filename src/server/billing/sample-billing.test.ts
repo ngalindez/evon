@@ -1,0 +1,137 @@
+import { money } from '@/lib/money'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const db = vi.hoisted(() => ({
+  periodFindUnique: vi.fn(),
+  buildingFindUnique: vi.fn(),
+  deviceFindMany: vi.fn(),
+  unitFindMany: vi.fn(),
+  tariffFindMany: vi.fn(),
+  lineFindMany: vi.fn(),
+  lineDeleteMany: vi.fn(),
+  lineCreateMany: vi.fn(),
+  transaction: vi.fn(),
+}))
+
+vi.mock('@/infra/db/client', () => ({
+  prisma: {
+    billingPeriod: { findUnique: db.periodFindUnique },
+    building: { findUnique: db.buildingFindUnique },
+    meterDevice: { findMany: db.deviceFindMany },
+    unit: { findMany: db.unitFindMany },
+    tariff: { findMany: db.tariffFindMany },
+    billingLine: {
+      findMany: db.lineFindMany,
+      deleteMany: db.lineDeleteMany,
+      createMany: db.lineCreateMany,
+    },
+    $transaction: db.transaction,
+  },
+}))
+
+import { buildBillingLines } from './index'
+import { getPeriodReview } from './review'
+import { getDashboardSummary } from './summary'
+
+const period = {
+  id: 'period-1',
+  buildingId: 'building-1',
+  building: { distribuidora: 'EDESUR' },
+  year: 2026,
+  month: 7,
+  status: 'pending_review',
+  periodStart: new Date('2026-07-01T03:00:00Z'),
+  periodEnd: new Date('2026-07-03T03:00:00Z'),
+}
+const samples = [
+  { counterKwh: money('10'), readAt: new Date('2026-07-01T06:00:00Z') },
+  { counterKwh: money('12.5'), readAt: new Date('2026-07-02T06:00:00Z') },
+  { counterKwh: money('15'), readAt: new Date('2026-07-03T06:00:00Z') },
+]
+const devices = [
+  { id: 'device-1', providerDeviceId: 'tuya-1', samples },
+  { id: 'device-2', providerDeviceId: 'tuya-2', samples: samples.slice(0, 1) },
+]
+
+describe('sample-derived billing', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    db.periodFindUnique.mockResolvedValue(period)
+  })
+
+  it('derives consumption at close time and writes priced billing lines', async () => {
+    db.unitFindMany.mockResolvedValue([
+      { id: 'unit-1', label: '1 A', meterDevices: [{ id: 'device-1' }] },
+    ])
+    db.deviceFindMany.mockResolvedValue(devices.slice(0, 1))
+    db.tariffFindMany.mockResolvedValue([
+      { id: 'tariff-1', effectiveFrom: period.periodStart, pricePerKwh: money('100') },
+    ])
+
+    await buildBillingLines(period.id)
+
+    expect(db.lineCreateMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          periodId: period.id,
+          unitId: 'unit-1',
+          kwh: '5',
+          amount: '500',
+        }),
+      ],
+    })
+  })
+
+  it('uses the same derivation for dashboard and review, omitting incomplete devices', async () => {
+    db.deviceFindMany
+      .mockResolvedValueOnce(
+        devices.map((device, index) => ({
+          ...device,
+          unit: { label: `${index + 1} A` },
+          connection: { provider: 'tuya' },
+          samples: device.samples.slice(-1),
+        })),
+      )
+      .mockResolvedValueOnce(devices)
+    db.lineFindMany.mockResolvedValue([{ kwh: money('5'), amount: money('500') }])
+
+    const summary = await getDashboardSummary('building-1', { year: 2026, month: 7 })
+    expect(summary.rows.map((row) => row.kwh?.toString() ?? null)).toEqual(['5', null])
+    expect(summary.rows[0].counterStart?.toString()).toBe('10')
+    expect(summary.rows[0].counterEnd?.toString()).toBe('15')
+    expect(summary.totals).toMatchObject({ read: 1, total: 2, missing: 1 })
+
+    db.buildingFindUnique.mockResolvedValue({
+      id: 'building-1',
+      name: 'Demo',
+      distribuidora: 'EDESUR',
+    })
+    db.unitFindMany.mockResolvedValue([
+      {
+        id: 'unit-1',
+        label: '1 A',
+        meterDevices: devices.map(({ id, providerDeviceId }) => ({ id, providerDeviceId })),
+        billingLines: [{ kwh: money('5'), amount: money('500'), pricingBreakdown: [] }],
+      },
+    ])
+    db.deviceFindMany.mockResolvedValue(devices)
+
+    const review = await getPeriodReview('building-1', { year: 2026, month: 7 })
+    expect(review.rows[0].devices).toEqual([
+      {
+        id: 'device-1',
+        providerDeviceId: 'tuya-1',
+        kwh: '5',
+        counterStart: '10',
+        counterEnd: '15',
+      },
+      {
+        id: 'device-2',
+        providerDeviceId: 'tuya-2',
+        kwh: null,
+        counterStart: null,
+        counterEnd: null,
+      },
+    ])
+  })
+})

@@ -2,14 +2,8 @@ import { createHash, createHmac } from 'node:crypto'
 
 import type { ConnectorCredentials, MeterConnector } from '@/connectors/meter-connector'
 import { getEnv } from '@/infra/config/env'
-import { NotImplementedError } from '@/lib/errors'
 import { money } from '@/lib/money'
-import type {
-  ConsumptionWindow,
-  CounterReading,
-  DeviceConsumption,
-  ProviderDevice,
-} from '@/lib/types'
+import type { CounterReading } from '@/lib/types'
 
 const ENERGY_CODE = 'total_forward_energy'
 
@@ -47,21 +41,6 @@ export class TuyaConnector implements MeterConnector {
     this.accessKey = accessKey
     this.secretKey = secretKey
     this.accessToken = await this.fetchToken()
-  }
-
-  async listDevices(): Promise<ProviderDevice[]> {
-    // Not needed: device ids are entered by hand in the panel. Implement via
-    // /v1.0/users/{uid}/devices if device discovery is ever wanted.
-    throw new NotImplementedError('TuyaConnector.listDevices')
-  }
-
-  async getConsumption(
-    _providerDeviceId: string,
-    _window: ConsumptionWindow,
-  ): Promise<DeviceConsumption> {
-    // Tuya is a cumulative counter: window-based consumption is a delta of two readCounter()
-    // snapshots, computed by the metering layer. Billing close will use that, not this method.
-    throw new NotImplementedError('TuyaConnector.getConsumption')
   }
 
   async readCounter(providerDeviceId: string): Promise<CounterReading> {

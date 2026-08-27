@@ -110,7 +110,7 @@ Everything under `server/`, `connectors/`, and `infra/` is server-only (never bu
 
 Configuration tables: `buildings`, `units`, `cloud_connections`, `meter_devices`, `tariffs`.
 
-Monthly-cycle tables: `billing_periods`, `meter_readings`, `billing_lines`.
+Metering table: `meter_samples`. Monthly-cycle tables: `billing_periods`, `billing_lines`.
 
 Peripheral: `building_admins`, `output_files`, `audit_log`.
 
@@ -123,8 +123,8 @@ Key relations and notes:
   mixed brands; in the MVP normal case there is one Shelly account per building).
 - `meter_devices.unit_id` -> `units` and `meter_devices.connection_id` -> `cloud_connections`.
 - `tariffs` does not belong to a building: looked up by distribuidora + effective date.
-- `meter_readings.period_id` -> `billing_periods`, `meter_readings.device_id` -> `meter_devices`.
-  Stores `raw_payload` (JSONB) with the cloud's raw response, for traceability.
+- `meter_samples.device_id` -> `meter_devices`. Period consumption is derived from cumulative
+  sample deltas; samples retain the provider's raw response for traceability.
 - `billing_lines.period_id` -> `billing_periods`, `billing_lines.unit_id` -> `units`.
 - `output_files.period_id` -> `billing_periods` (R2 storage key + profile + type).
 
@@ -134,8 +134,8 @@ Key relations and notes:
 - **Time zone**: store timestamps in UTC (`timestamptz`); display in Argentina time. Cron runs
   at 06:00 UTC = 03:00 ART.
 - **Validation**: Zod at every API boundary.
-- **Connectors**: a common interface (`MeterConnector`) with authenticate / list devices /
-  get consumption between two dates. `ShellyConnector` first; a registry picks the
+- **Connectors**: a common interface (`MeterConnector`) with authenticate / read current
+  cumulative counter. `ShellyConnector` first; a registry picks the
   implementation by provider. Business logic never knows which brand the data came from.
 - **Cloud credentials**: encrypted at rest (key from env var). Never plaintext, never committed.
 - **Traceability**: every billed amount must be reconstructible from the raw reading + the
@@ -143,10 +143,10 @@ Key relations and notes:
 
 ## Monthly billing cycle
 
-1. Vercel Cron calls `/api/cron/monthly-close` on day 1 (06:00 UTC).
-2. For each building (one per invocation, to stay within the serverless time limit): read the
-   month's consumption from each breaker (via connector), apply the tariff in effect per
-   reading, aggregate by unit, generate `billing_lines` (including units at $0).
+1. Vercel Cron calls `/api/cron/monthly-close` daily at 07:00 UTC.
+2. Process one building's prior month per invocation: snapshot each breaker's counter, derive
+   daily consumption from `meter_samples`, apply the tariff in effect each day, aggregate by unit,
+   and generate `billing_lines` (including units at $0).
 3. Generate CSV (the admin's software profile) + per-unit PDFs. State: `pending_review`.
 4. Notify the admin by email with the CSV attached.
 5. The admin reviews, approves, and imports the CSV into their expensas software. From there on
@@ -154,9 +154,8 @@ Key relations and notes:
 
 ## TODO / open questions
 
-- [ ] **Shelly API shape**: cumulative counter or interval consumption? Confirm with a physical
-      device. Affects the `ShellyConnector` implementation and whether a baseline reading is needed
-      at period start. The `MeterConnector` interface does not change.
+- [ ] **Shelly API shape**: confirm the cumulative-counter endpoint and scale with a physical
+      device before implementing `ShellyConnector.readCounter()`.
 - [ ] **CSV format** of the pilot's expensas software. For now: a generic profile
       (`unit, concept, amount, detail`). Adding specific profiles means adding implementations,
       not rewriting.

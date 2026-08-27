@@ -1,8 +1,8 @@
 import type { Prisma } from '@prisma/client'
-import { z } from 'zod'
 
 import { prisma } from '@/infra/db/client'
 import { ZERO, money } from '@/lib/money'
+import { derivePeriodConsumption } from '@/server/metering'
 import { priceDailyConsumption } from '@/server/pricing'
 
 export * from './summary'
@@ -13,23 +13,6 @@ export * from './pending-count'
 export * from './picker'
 export * from './history'
 
-/**
- * Billing: turn a Billing period's Readings into one Billing line per Unit.
- *
- * Plain English: after metering has stored the month's Readings, this aggregates them by Unit,
- * applies the Tariff in effect to the kWh, and writes one charge per Unit — including Units at $0,
- * so the expensas-software import is complete.
- */
-
-const dailyConsumptionSchema = z.array(
-  z.object({
-    date: z.string(),
-    kwh: z.string(),
-    counterStart: z.string(),
-    counterEnd: z.string(),
-  }),
-)
-
 export async function buildBillingLines(periodId: string): Promise<void> {
   const period = await prisma.billingPeriod.findUnique({
     where: { id: periodId },
@@ -37,12 +20,13 @@ export async function buildBillingLines(periodId: string): Promise<void> {
   })
   if (!period) throw new Error(`BillingPeriod ${periodId} no existe`)
 
-  const [units, readings, tariffs] = await Promise.all([
-    prisma.unit.findMany({ where: { buildingId: period.buildingId }, orderBy: { label: 'asc' } }),
-    prisma.meterReading.findMany({
-      where: { periodId },
-      include: { device: { select: { unitId: true } } },
+  const [units, consumptions, tariffs] = await Promise.all([
+    prisma.unit.findMany({
+      where: { buildingId: period.buildingId },
+      include: { meterDevices: { select: { id: true } } },
+      orderBy: { label: 'asc' },
     }),
+    derivePeriodConsumption(period),
     prisma.tariff.findMany({
       where: {
         distribuidora: period.building.distribuidora,
@@ -52,13 +36,18 @@ export async function buildBillingLines(periodId: string): Promise<void> {
     }),
   ])
 
+  const unitByDevice = new Map(
+    units.flatMap((unit) => unit.meterDevices.map((device) => [device.id, unit.id] as const)),
+  )
   const daysByUnit = new Map<string, Map<string, Prisma.Decimal>>()
-  for (const reading of readings) {
-    const unitDays = daysByUnit.get(reading.device.unitId) ?? new Map<string, Prisma.Decimal>()
-    for (const day of dailyConsumptionSchema.parse(reading.dailyBreakdown)) {
-      unitDays.set(day.date, (unitDays.get(day.date) ?? ZERO).plus(money(day.kwh)))
+  for (const consumption of consumptions) {
+    const unitId = unitByDevice.get(consumption.deviceId)
+    if (!unitId) throw new Error(`El dispositivo ${consumption.deviceId} no pertenece al período`)
+    const unitDays = daysByUnit.get(unitId) ?? new Map<string, Prisma.Decimal>()
+    for (const day of consumption.dailyBreakdown) {
+      unitDays.set(day.date, (unitDays.get(day.date) ?? ZERO).plus(day.kwh))
     }
-    daysByUnit.set(reading.device.unitId, unitDays)
+    daysByUnit.set(unitId, unitDays)
   }
 
   const tariffInputs = tariffs.map((tariff) => ({

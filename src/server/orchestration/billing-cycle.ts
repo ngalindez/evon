@@ -5,7 +5,7 @@ import { sendPeriodReadyEmail } from '@/infra/notifications/email'
 import { logger } from '@/infra/observability/logger'
 import { billingPeriodWindow } from '@/lib/billing-period'
 import { buildBillingLines } from '@/server/billing'
-import { readBuildingCounters, readConsumptionForPeriod } from '@/server/metering'
+import { readBuildingCounters } from '@/server/metering'
 import { generatePeriodArtifacts } from '@/server/output'
 
 export function previousBillingMonth(now: Date): { year: number; month: number } {
@@ -60,7 +60,6 @@ export async function runMonthlyCloseForBuilding(
 
   try {
     await readBuildingCounters(buildingId)
-    await readConsumptionForPeriod(period.id)
     await buildBillingLines(period.id)
     const artifacts = await generatePeriodArtifacts(period.id)
     await sendPeriodReadyEmail({
