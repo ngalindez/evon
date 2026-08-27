@@ -1,10 +1,15 @@
 import type { BillingPeriod } from '@prisma/client'
 
 import { prisma } from '@/infra/db/client'
-import { type Money, ZERO, money } from '@/lib/money'
+import { type Money, ZERO } from '@/lib/money'
 import { type DeviceRow, listDeviceRows } from '@/server/catalog'
+import { derivePeriodConsumption } from '@/server/metering'
 
-export type DashboardDeviceRow = DeviceRow & { kwh: Money | null }
+export type DashboardDeviceRow = DeviceRow & {
+  kwh: Money | null
+  counterStart: Money | null
+  counterEnd: Money | null
+}
 
 export type DashboardSummary = {
   period: BillingPeriod | null
@@ -35,22 +40,27 @@ export async function getDashboardSummary(
     },
   })
   const rows = await listDeviceRows(buildingId, new Date())
-  const [readings, lines] = period
+  const [consumptions, lines] = period
     ? await Promise.all([
-        prisma.meterReading.findMany({
-          where: { periodId: period.id },
-          select: { deviceId: true, kwhConsumed: true },
-        }),
+        derivePeriodConsumption(period, { allowIncomplete: true }),
         prisma.billingLine.findMany({
           where: { periodId: period.id },
           select: { kwh: true, amount: true },
         }),
       ])
     : [[], []]
-  const kwhByDevice = new Map(
-    readings.map((reading) => [reading.deviceId, money(reading.kwhConsumed)]),
+  const consumptionByDevice = new Map(
+    consumptions.map((consumption) => [consumption.deviceId, consumption]),
   )
-  const deviceRows = rows.map((row) => ({ ...row, kwh: kwhByDevice.get(row.id) ?? null }))
+  const deviceRows = rows.map((row) => {
+    const consumption = consumptionByDevice.get(row.id)
+    return {
+      ...row,
+      kwh: consumption?.kwh ?? null,
+      counterStart: consumption?.counterStart ?? null,
+      counterEnd: consumption?.counterEnd ?? null,
+    }
+  })
   const totalKwh = lines.reduce((sum, line) => sum.plus(line.kwh), ZERO)
   const totalImporte = lines.reduce((sum, line) => sum.plus(line.amount), ZERO)
 
@@ -60,9 +70,9 @@ export async function getDashboardSummary(
     totals: {
       kwh: totalKwh,
       importe: totalImporte,
-      read: readings.length,
+      read: consumptions.length,
       total: rows.length,
-      missing: rows.length - readings.length,
+      missing: rows.length - consumptions.length,
     },
   }
 }

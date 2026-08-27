@@ -9,7 +9,7 @@ import { ZERO, money, roundUnitTotal } from '@/lib/money'
  *
  * Plain English: wipes every business table, then plants three Buildings of varying size with
  * past + current BillingPeriods. Older periods are already approved (billing_lines persisted);
- * the current month is left open with a few missing readings.
+ * the current month is left open with a few missing samples.
  *
  * Idempotent — running it twice leaves the database in the same state.
  */
@@ -107,9 +107,11 @@ const BUILDINGS: BuildingSeed[] = [TORRES, BELGRANO, SAN_MARTIN]
 export type SeedSummary = {
   buildings: number
   units: number
-  readings: number
+  samples: number
   periods: number
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000
 
 function shiftMonth(year: number, month: number, offset: number): { year: number; month: number } {
   const idx = year * 12 + (month - 1) + offset
@@ -117,7 +119,6 @@ function shiftMonth(year: number, month: number, offset: number): { year: number
 }
 
 export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
-  await prisma.meterReading.deleteMany()
   await prisma.billingLine.deleteMany()
   await prisma.outputFile.deleteMany()
   await prisma.billingPeriod.deleteMany()
@@ -156,7 +157,7 @@ export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
   const curYear = now.getUTCFullYear()
   const curMonth = now.getUTCMonth() + 1
   let totalUnits = 0
-  let totalReadings = 0
+  let totalSamples = 0
   let totalPeriods = 0
 
   for (const seed of BUILDINGS) {
@@ -206,6 +207,7 @@ export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
     // History: oldest first. Last entry = current month (open). Earlier entries = approved.
     const periodCount = seed.history.length
     const oldestOffset = -(periodCount - 1)
+    const counters = units.map(() => ZERO)
     const tariffId = tariffs.get(seed.distribuidora)
     const price = money(seed.pricePerKwh)
     if (!tariffId) throw new Error(`Missing tariff for ${seed.distribuidora}`)
@@ -238,27 +240,17 @@ export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
         const kwh = kwhRow[j]
 
         if (kwh != null) {
-          const readAt = isCurrent
-            ? new Date(now.getTime() - (j + 1) * 7 * 60_000)
-            : new Date(Date.UTC(year, month, 1, 6, 0))
-          await prisma.meterReading.create({
-            data: {
-              periodId: period.id,
-              deviceId: device.id,
-              kwhConsumed: kwh.toFixed(3),
-              dailyBreakdown: [
-                {
-                  date: `${year}-${String(month).padStart(2, '0')}-01`,
-                  kwh: kwh.toFixed(3),
-                  counterStart: '0',
-                  counterEnd: kwh.toFixed(3),
-                },
-              ],
-              rawPayload: { source: 'seed', kwh },
-              readAt,
-            },
-          })
-          totalReadings += 1
+          const endCounter = counters[j].plus(money(kwh.toFixed(3)))
+          const dayCount = Math.round((periodEnd.getTime() - periodStart.getTime()) / DAY_MS)
+          const samples = Array.from({ length: dayCount + 1 }, (_, day) => ({
+            deviceId: device.id,
+            counterKwh: (day === 0 ? counters[j] : endCounter).toString(),
+            rawPayload: { source: 'seed', periodId: period.id, day },
+            readAt: new Date(periodStart.getTime() + day * DAY_MS + 3 * 60 * 60 * 1000),
+          }))
+          await prisma.meterSample.createMany({ data: samples })
+          counters[j] = endCounter
+          totalSamples += samples.length
         }
 
         if (!isCurrent) {
@@ -290,7 +282,7 @@ export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
   return {
     buildings: BUILDINGS.length,
     units: totalUnits,
-    readings: totalReadings,
+    samples: totalSamples,
     periods: totalPeriods,
   }
 }

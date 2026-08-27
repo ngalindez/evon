@@ -6,9 +6,8 @@ import { type Money, ZERO, money } from '@/lib/money'
 /**
  * Period history listing for /periods/history.
  *
- * Plain English: for each BillingPeriod under the Building, count its readings and (if it has
- * been approved) sum its billing_lines. That gives the listing enough to show kWh + importe at
- * a glance without re-running the pricing engine.
+ * Plain English: for each BillingPeriod under the Building, sum its persisted billing_lines so
+ * the listing can show kWh + importe without re-running the pricing engine.
  */
 
 export type HistoryRow = {
@@ -17,7 +16,6 @@ export type HistoryRow = {
   month: number
   status: PeriodStatus
   approvedAt: Date | null
-  readingCount: number
   lineCount: number
   totalKwh: Money
   totalImporte: Money
@@ -28,7 +26,7 @@ export async function listPeriodHistory(buildingId: string): Promise<HistoryRow[
     where: { buildingId },
     orderBy: [{ year: 'desc' }, { month: 'desc' }],
     include: {
-      _count: { select: { readings: true, billingLines: true } },
+      _count: { select: { billingLines: true } },
       billingLines: { select: { kwh: true, amount: true } },
     },
   })
@@ -46,7 +44,6 @@ export async function listPeriodHistory(buildingId: string): Promise<HistoryRow[
       month: p.month,
       status: p.status,
       approvedAt: p.approvedAt,
-      readingCount: p._count.readings,
       lineCount: p._count.billingLines,
       totalKwh,
       totalImporte,

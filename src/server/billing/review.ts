@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import { prisma } from '@/infra/db/client'
 import type { DailyPricingRecord } from '@/lib/types'
+import { derivePeriodConsumption } from '@/server/metering'
 
 const pricingBreakdownSchema = z.array(
   z.object({
@@ -20,6 +21,7 @@ export type PeriodReviewRow = {
   devices: Array<{
     id: string
     providerDeviceId: string
+    kwh: string | null
     counterStart: string | null
     counterEnd: string | null
   }>
@@ -92,13 +94,12 @@ export async function getPeriodReview(
     },
     orderBy: { label: 'asc' },
   })
-  const readings = period
-    ? await prisma.meterReading.findMany({
-        where: { periodId: period.id },
-        select: { deviceId: true, counterStart: true, counterEnd: true },
-      })
+  const consumptions = period
+    ? await derivePeriodConsumption(period, { allowIncomplete: true })
     : []
-  const readingByDevice = new Map(readings.map((reading) => [reading.deviceId, reading]))
+  const consumptionByDevice = new Map(
+    consumptions.map((consumption) => [consumption.deviceId, consumption]),
+  )
 
   const rows = units.map((unit): PeriodReviewRow => {
     const line = unit.billingLines[0]
@@ -106,12 +107,13 @@ export async function getPeriodReview(
       unitId: unit.id,
       uf: unit.label,
       devices: unit.meterDevices.map((device) => {
-        const reading = readingByDevice.get(device.id)
+        const consumption = consumptionByDevice.get(device.id)
         return {
           id: device.id,
           providerDeviceId: device.providerDeviceId,
-          counterStart: reading?.counterStart?.toString() ?? null,
-          counterEnd: reading?.counterEnd?.toString() ?? null,
+          kwh: consumption?.kwh.toString() ?? null,
+          counterStart: consumption?.counterStart.toString() ?? null,
+          counterEnd: consumption?.counterEnd.toString() ?? null,
         }
       }),
       kwh: line?.kwh.toString() ?? null,
@@ -120,7 +122,7 @@ export async function getPeriodReview(
     }
   })
   const withReading = units.filter((unit) =>
-    unit.meterDevices.some((device) => readingByDevice.has(device.id)),
+    unit.meterDevices.some((device) => consumptionByDevice.has(device.id)),
   ).length
 
   return {

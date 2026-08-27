@@ -1,11 +1,6 @@
 import type { ConnectorCredentials, MeterConnector } from '@/connectors/meter-connector'
 import { NotImplementedError } from '@/lib/errors'
-import type {
-  ConsumptionWindow,
-  CounterReading,
-  DeviceConsumption,
-  ProviderDevice,
-} from '@/lib/types'
+import type { CounterReading } from '@/lib/types'
 
 /**
  * eWeLink cloud connector.
@@ -15,17 +10,6 @@ import type {
  */
 export class EwelinkConnector implements MeterConnector {
   async authenticate(_credentials: ConnectorCredentials): Promise<void> {
-    throw new NotImplementedError('EwelinkConnector')
-  }
-
-  async listDevices(): Promise<ProviderDevice[]> {
-    throw new NotImplementedError('EwelinkConnector')
-  }
-
-  async getConsumption(
-    _providerDeviceId: string,
-    _window: ConsumptionWindow,
-  ): Promise<DeviceConsumption> {
     throw new NotImplementedError('EwelinkConnector')
   }
 

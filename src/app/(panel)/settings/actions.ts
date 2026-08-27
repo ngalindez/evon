@@ -6,7 +6,7 @@ import { prisma } from '@/infra/db/client'
 import { seedDemoData } from '@/server/demo/seed-data'
 
 export type ReseedResult =
-  | { ok: true; buildings: number; units: number; periods: number; readings: number }
+  | { ok: true; buildings: number; units: number; periods: number; samples: number }
   | { ok: false; error: string }
 
 export async function reseedDemoAction(): Promise<ReseedResult> {
@@ -18,7 +18,7 @@ export async function reseedDemoAction(): Promise<ReseedResult> {
       buildings: summary.buildings,
       units: summary.units,
       periods: summary.periods,
-      readings: summary.readings,
+      samples: summary.samples,
     }
   } catch (err) {
     return { ok: false, error: (err as Error).message }

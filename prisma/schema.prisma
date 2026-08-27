@@ -135,8 +135,7 @@ model MeterDevice {
   providerDeviceId String  @map("provider_device_id")
   label            String?
 
-  readings MeterReading[]
-  samples  MeterSample[]
+  samples MeterSample[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -181,7 +180,6 @@ model BillingPeriod {
   // Last failure message when status = failed.
   error       String?
 
-  readings     MeterReading[]
   billingLines BillingLine[]
   outputFiles  OutputFile[]
 
@@ -193,38 +191,10 @@ model BillingPeriod {
   @@map("billing_periods")
 }
 
-// Reading: the consumption attributed to one smart breaker for one billing period.
-model MeterReading {
-  id       String        @id @default(cuid())
-  periodId String        @map("period_id")
-  period   BillingPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
-  deviceId String        @map("device_id")
-  device   MeterDevice   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
-
-  // The kWh the biller uses. Always populated.
-  kwhConsumed Decimal @map("kwh_consumed") @db.Decimal(12, 3)
-  // Raw cumulative counters — populated only if Shelly turns out to be a cumulative counter.
-  // TODO(evon): cumulative vs interval is unconfirmed — see CLAUDE.md "Shelly API shape".
-  counterStart Decimal? @map("counter_start") @db.Decimal(14, 3)
-  counterEnd   Decimal? @map("counter_end") @db.Decimal(14, 3)
-  dailyBreakdown Json   @map("daily_breakdown")
-
-  // The cloud's raw response, kept verbatim for traceability / amount reconstruction.
-  rawPayload Json     @map("raw_payload")
-  readAt     DateTime @map("read_at") @db.Timestamptz
-
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-
-  @@unique([periodId, deviceId])
-  @@index([deviceId])
-  @@map("meter_readings")
-}
-
 // Sample: a single cumulative-counter snapshot for one device at a point in time.
 //
-// The raw time series behind the per-period MeterReading. Written by on-demand reads ("Leer
-// ahora"), the auto-read at device setup (the baseline), and the daily poll cron. Period
-// consumption and the device usage graph are both derived from deltas between samples.
+// Written by on-demand reads ("Leer ahora"), the auto-read at device setup (the baseline), and
+// the daily poll cron. Period consumption and device usage are derived from sample deltas.
 model MeterSample {
   id       String      @id @default(cuid())
   deviceId String      @map("device_id")

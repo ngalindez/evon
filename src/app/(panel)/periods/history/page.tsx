@@ -92,7 +92,6 @@ export default async function PeriodHistoryPage() {
                 <tr>
                   <th>Período</th>
                   <th>Estado</th>
-                  <th className="num">Lecturas</th>
                   <th className="num">Líneas CSV</th>
                   <th className="num">Consumo</th>
                   <th className="num">Importe</th>
@@ -111,7 +110,6 @@ export default async function PeriodHistoryPage() {
                         {STATUS_LABEL[p.status]}
                       </Badge>
                     </td>
-                    <td className="num evk-mono">{p.readingCount}</td>
                     <td className="num evk-mono">{p.lineCount}</td>
                     <td className="num evk-mono">
                       {p.lineCount > 0 ? `${fmtNum(p.totalKwh.toNumber())} kWh` : '—'}

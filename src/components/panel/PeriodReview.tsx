@@ -267,13 +267,11 @@ export function PeriodReviewScreen({ data, approveAction, unapproveAction, curre
                           {device.providerDeviceId}
                         </Tag>{' '}
                         <span className="evk-mono">
-                          {device.counterStart == null
+                          {device.kwh == null ||
+                          device.counterStart == null ||
+                          device.counterEnd == null
                             ? '—'
-                            : fmtNum(Number.parseFloat(device.counterStart))}{' '}
-                          →{' '}
-                          {device.counterEnd == null
-                            ? '—'
-                            : fmtNum(Number.parseFloat(device.counterEnd))}
+                            : `${fmtNum(Number.parseFloat(device.kwh))} kWh · ${fmtNum(Number.parseFloat(device.counterStart))} → ${fmtNum(Number.parseFloat(device.counterEnd))}`}
                         </span>
                       </div>
                     ))}
