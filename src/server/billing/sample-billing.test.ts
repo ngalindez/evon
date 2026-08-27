@@ -134,4 +134,27 @@ describe('sample-derived billing', () => {
       },
     ])
   })
+
+  it('returns an unclosed review when the selected period does not exist', async () => {
+    db.periodFindUnique.mockResolvedValue(null)
+    db.buildingFindUnique.mockResolvedValue({
+      id: 'building-1',
+      name: 'Demo',
+      distribuidora: 'EDESUR',
+    })
+    db.unitFindMany.mockResolvedValue([
+      {
+        id: 'unit-1',
+        label: '1 A',
+        meterDevices: [{ id: 'device-1', providerDeviceId: 'tuya-1' }],
+      },
+    ])
+
+    const review = await getPeriodReview('building-1', { year: 2026, month: 8 })
+
+    expect(review).toMatchObject({
+      period: null,
+      rows: [{ unitId: 'unit-1', kwh: null, amount: null, dailyBreakdown: [] }],
+    })
+  })
 })

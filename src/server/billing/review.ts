@@ -102,7 +102,7 @@ export async function getPeriodReview(
   )
 
   const rows = units.map((unit): PeriodReviewRow => {
-    const line = unit.billingLines[0]
+    const line = unit.billingLines?.[0]
     return {
       unitId: unit.id,
       uf: unit.label,
