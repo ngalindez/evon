@@ -112,7 +112,7 @@ Configuration tables: `buildings`, `units`, `cloud_connections`, `meter_devices`
 
 Metering table: `meter_samples`. Monthly-cycle tables: `billing_periods`, `billing_lines`.
 
-Peripheral: `building_admins`, `output_files`, `audit_log`.
+Peripheral: `building_admins`, `output_files`.
 
 Key relations and notes:
 
@@ -138,8 +138,8 @@ Key relations and notes:
   cumulative counter. `ShellyConnector` first; a registry picks the
   implementation by provider. Business logic never knows which brand the data came from.
 - **Cloud credentials**: encrypted at rest (key from env var). Never plaintext, never committed.
-- **Traceability**: every billed amount must be reconstructible from the raw reading + the
-  applied tariff (`audit_log` + `raw_payload`).
+- **Traceability**: every billed amount must be reconstructible from
+  `meter_samples.raw_payload` + `billing_lines.pricing_breakdown`.
 
 ## Monthly billing cycle
 
