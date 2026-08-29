@@ -128,7 +128,6 @@ export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
   await prisma.building.deleteMany()
   await prisma.tariff.deleteMany()
   await prisma.buildingAdmin.deleteMany()
-  await prisma.auditLog.deleteMany()
 
   const admin = await prisma.buildingAdmin.create({
     data: { email: 'marina@admin.evon.com.ar', name: 'Marina Gómez' },

@@ -45,7 +45,6 @@ model BuildingAdmin {
   passwordHash String? @map("password_hash")
 
   buildings Building[]
-  auditLogs AuditLog[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -256,23 +255,4 @@ model OutputFile {
 
   @@index([periodId])
   @@map("output_files")
-}
-
-// Append-only audit trail. Every billed amount must be reconstructible (CLAUDE.md "Traceability").
-model AuditLog {
-  id String @id @default(cuid())
-  // Actor; null for system/cron actions.
-  buildingAdminId String?        @map("building_admin_id")
-  actor           BuildingAdmin? @relation(fields: [buildingAdminId], references: [id], onDelete: SetNull)
-
-  action     String
-  entityType String? @map("entity_type")
-  entityId   String? @map("entity_id")
-  metadata   Json?
-
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-
-  @@index([entityType, entityId])
-  @@index([buildingAdminId])
-  @@map("audit_log")
 }
