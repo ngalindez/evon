@@ -49,15 +49,15 @@ export default function HomePage() {
         <div className="evon-mkt__art" aria-hidden="true">
           <h3>expensas-junio.csv</h3>
           <div className="evon-mkt__row">
-            <span>UF 3.º B · shelly-1a2b</span>
+            <span>UF 3.º B · tuya-torres-01</span>
             <span>148,6 kWh</span>
           </div>
           <div className="evon-mkt__row">
-            <span>UF 5.º A · sonoff-9f3c</span>
+            <span>UF 5.º A · tuya-torres-02</span>
             <span>92,0 kWh</span>
           </div>
           <div className="evon-mkt__row">
-            <span>UF 7.º D · shelly-4c5e</span>
+            <span>UF 7.º D · tuya-torres-04</span>
             <span>90,7 kWh</span>
           </div>
           <div className="evon-mkt__total">
@@ -75,8 +75,8 @@ export default function HomePage() {
             </span>
             <h4>Lectura automática</h4>
             <p>
-              Evon se conecta al cloud del fabricante del disyuntor (Shelly, Sonoff, Tuya) y lee los
-              kWh acumulados de cada cochera el día 1 de cada mes.
+              Evon se conecta al proyecto Tuya y lee los kWh acumulados de cada cochera todos los
+              días.
             </p>
           </div>
           <div className="evon-mkt__feat">

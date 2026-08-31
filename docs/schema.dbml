@@ -1,0 +1,150 @@
+// Every meter device uses one project-wide Tuya credential set from server environment variables.
+// Tuya credentials are not stored in this schema.
+
+Enum PeriodStatus {
+  open
+  processing
+  pending_review
+  approved
+  exported
+  failed
+}
+
+Table building_admins {
+  id varchar [pk]
+  email varchar [not null, unique]
+  name varchar [not null]
+  password_hash varchar
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table buildings {
+  id varchar [pk]
+  building_admin_id varchar [not null]
+  name varchar [not null]
+  address varchar
+  distribuidora varchar [not null]
+  export_profile varchar [not null, default: 'generic']
+  timezone varchar [not null, default: 'America/Argentina/Buenos_Aires']
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    building_admin_id
+  }
+}
+
+Table units {
+  id varchar [pk]
+  building_id varchar [not null]
+  label varchar [not null]
+  owner_name varchar
+  external_ref varchar
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    building_id
+  }
+}
+
+Table meter_devices {
+  id varchar [pk]
+  unit_id varchar [not null]
+  provider_device_id varchar [not null, unique, note: 'Globally unique Tuya device ID']
+  label varchar
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    unit_id
+  }
+}
+
+Table tariffs {
+  id varchar [pk]
+  distribuidora varchar [not null]
+  price_per_kwh decimal(12,6) [not null]
+  effective_from timestamptz [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (distribuidora, effective_from)
+  }
+}
+
+Table billing_periods {
+  id varchar [pk]
+  building_id varchar [not null]
+  year int [not null]
+  month int [not null]
+  status PeriodStatus [not null, default: 'open']
+  period_start timestamptz [not null]
+  period_end timestamptz [not null]
+  processed_at timestamptz
+  approved_at timestamptz
+  error varchar
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (building_id, year, month) [unique]
+    status
+  }
+}
+
+Table meter_samples {
+  id varchar [pk]
+  device_id varchar [not null]
+  counter_kwh decimal(14,3) [not null]
+  raw_payload json [not null]
+  read_at timestamptz [not null]
+  created_at timestamptz [not null]
+
+  indexes {
+    (device_id, read_at)
+  }
+}
+
+Table billing_lines {
+  id varchar [pk]
+  period_id varchar [not null]
+  unit_id varchar [not null]
+  concept varchar [not null, default: 'Carga vehiculo electrico']
+  kwh decimal(12,3) [not null]
+  amount decimal(12,2) [not null]
+  pricing_breakdown json [not null]
+  detail varchar
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (period_id, unit_id) [unique]
+    unit_id
+  }
+}
+
+Table output_files {
+  id varchar [pk]
+  period_id varchar [not null]
+  kind varchar [not null]
+  profile varchar [not null]
+  storage_key varchar [not null]
+  content_type varchar
+  created_at timestamptz [not null]
+
+  indexes {
+    period_id
+  }
+}
+
+Ref: buildings.building_admin_id > building_admins.id [delete: cascade]
+Ref: units.building_id > buildings.id [delete: cascade]
+Ref: meter_devices.unit_id > units.id [delete: cascade]
+Ref: billing_periods.building_id > buildings.id [delete: cascade]
+Ref: meter_samples.device_id > meter_devices.id [delete: cascade]
+Ref: billing_lines.period_id > billing_periods.id [delete: cascade]
+Ref: billing_lines.unit_id > units.id [delete: cascade]
+Ref: output_files.period_id > billing_periods.id [delete: cascade]

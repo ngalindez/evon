@@ -88,7 +88,6 @@ describe('sample-derived billing', () => {
         devices.map((device, index) => ({
           ...device,
           unit: { label: `${index + 1} A` },
-          connection: { provider: 'tuya' },
           samples: device.samples.slice(-1),
         })),
       )

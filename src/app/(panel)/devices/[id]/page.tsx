@@ -1,4 +1,3 @@
-import { Badge } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
 import { StatusDot } from '@/components/ds/StatusDot'
@@ -8,19 +7,12 @@ import { UsageGraph } from '@/components/panel/UsageGraph'
 import { fmtNum, formatRelative } from '@/lib/format'
 import { deriveStatus, getMeterDevice } from '@/server/catalog'
 import { getLatestSample, getUsageSeries } from '@/server/metering'
-import type { Provider } from '@prisma/client'
 import { ArrowLeft, Cpu } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { deleteDeviceAction, triggerReadAction } from '../actions'
 
 export const dynamic = 'force-dynamic'
-
-const PROVIDER_LABEL: Record<Provider, string> = {
-  shelly: 'Shelly',
-  tuya: 'Tuya',
-  ewelink: 'eWeLink',
-}
 
 export default async function DeviceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -98,14 +90,6 @@ export default async function DeviceDetailPage({ params }: { params: Promise<{ i
           <div className="evon-stat">
             <div className="evon-stat__label">Unidad funcional</div>
             <div className="evon-stat__value">{device.unit.label}</div>
-          </div>
-        </Card>
-        <Card padded>
-          <div className="evon-stat">
-            <div className="evon-stat__label">Fabricante</div>
-            <div className="evon-stat__value">
-              <Badge tone="brand">{PROVIDER_LABEL[device.connection.provider]}</Badge>
-            </div>
           </div>
         </Card>
         <Card padded>

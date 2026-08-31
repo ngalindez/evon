@@ -1,6 +1,5 @@
 import type { PrismaClient } from '@prisma/client'
 
-import { encryptCredentials } from '@/infra/crypto'
 import { billingPeriodWindow } from '@/lib/billing-period'
 import { ZERO, money, roundUnitTotal } from '@/lib/money'
 
@@ -26,8 +25,6 @@ type BuildingSeed = {
   address: string
   distribuidora: 'EDESUR' | 'EDENOR'
   pricePerKwh: string
-  provider: 'shelly' | 'tuya' | 'ewelink'
-  connectionLabel: string
   units: UnitSeed[]
   /** Historical kWh values for past + current periods (one number per unit per period). null = missing reading. */
   history: Array<Array<number | null>>
@@ -38,17 +35,15 @@ const TORRES: BuildingSeed = {
   address: 'Av. Libertador 4820, CABA',
   distribuidora: 'EDESUR',
   pricePerKwh: '84.020000',
-  provider: 'shelly',
-  connectionLabel: 'Shelly Cloud — Torres del Río',
   units: [
-    { label: '3.º B', ownerName: 'Marina Gómez', providerDeviceId: 'shelly-1a2b' },
-    { label: '5.º A', ownerName: 'Lucas Pereyra', providerDeviceId: 'sonoff-9f3c' },
-    { label: 'PB 2', ownerName: 'Roxana Díaz', providerDeviceId: 'tuya-77de' },
-    { label: '7.º D', ownerName: 'Sebastián Vega', providerDeviceId: 'shelly-4c5e' },
-    { label: '2.º A', ownerName: 'Carla Iglesias', providerDeviceId: 'sonoff-2b8a' },
-    { label: '9.º C', ownerName: 'Tomás Bertoldi', providerDeviceId: 'shelly-6f1d' },
-    { label: '4.º B', ownerName: 'Sofía Martínez', providerDeviceId: 'tuya-3e90' },
-    { label: '8.º A', ownerName: 'Damián Ruiz', providerDeviceId: 'shelly-7a2c' },
+    { label: '3.º B', ownerName: 'Marina Gómez', providerDeviceId: 'tuya-torres-01' },
+    { label: '5.º A', ownerName: 'Lucas Pereyra', providerDeviceId: 'tuya-torres-02' },
+    { label: 'PB 2', ownerName: 'Roxana Díaz', providerDeviceId: 'tuya-torres-03' },
+    { label: '7.º D', ownerName: 'Sebastián Vega', providerDeviceId: 'tuya-torres-04' },
+    { label: '2.º A', ownerName: 'Carla Iglesias', providerDeviceId: 'tuya-torres-05' },
+    { label: '9.º C', ownerName: 'Tomás Bertoldi', providerDeviceId: 'tuya-torres-06' },
+    { label: '4.º B', ownerName: 'Sofía Martínez', providerDeviceId: 'tuya-torres-07' },
+    { label: '8.º A', ownerName: 'Damián Ruiz', providerDeviceId: 'tuya-torres-08' },
   ],
   history: [
     // 2 periods ago — approved
@@ -65,8 +60,6 @@ const BELGRANO: BuildingSeed = {
   address: 'Cabildo 2310, CABA',
   distribuidora: 'EDESUR',
   pricePerKwh: '84.020000',
-  provider: 'tuya',
-  connectionLabel: 'Tuya Cloud — Belgrano',
   units: [
     { label: '1.º A', ownerName: 'Mariano Costa', providerDeviceId: 'tuya-belg-01' },
     { label: '1.º B', ownerName: 'Ana Salgado', providerDeviceId: 'tuya-belg-02' },
@@ -85,15 +78,13 @@ const SAN_MARTIN: BuildingSeed = {
   address: 'Av. Santa Fe 950, CABA',
   distribuidora: 'EDENOR',
   pricePerKwh: '78.500000',
-  provider: 'ewelink',
-  connectionLabel: 'eWeLink Cloud — San Martín',
   units: [
-    { label: 'PH 1', ownerName: 'Estudio Jurídico Saavedra', providerDeviceId: 'ewe-sm-01' },
-    { label: '3.º A', ownerName: 'Familia Greco', providerDeviceId: 'ewe-sm-02' },
-    { label: '6.º A', ownerName: 'Familia Linares', providerDeviceId: 'ewe-sm-03' },
-    { label: '6.º B', ownerName: 'Familia Núñez', providerDeviceId: 'ewe-sm-04' },
-    { label: '10.º C', ownerName: 'Carolina Mansilla', providerDeviceId: 'ewe-sm-05' },
-    { label: 'PB', ownerName: 'Local comercial', providerDeviceId: 'ewe-sm-06' },
+    { label: 'PH 1', ownerName: 'Estudio Jurídico Saavedra', providerDeviceId: 'tuya-sm-01' },
+    { label: '3.º A', ownerName: 'Familia Greco', providerDeviceId: 'tuya-sm-02' },
+    { label: '6.º A', ownerName: 'Familia Linares', providerDeviceId: 'tuya-sm-03' },
+    { label: '6.º B', ownerName: 'Familia Núñez', providerDeviceId: 'tuya-sm-04' },
+    { label: '10.º C', ownerName: 'Carolina Mansilla', providerDeviceId: 'tuya-sm-05' },
+    { label: 'PB', ownerName: 'Local comercial', providerDeviceId: 'tuya-sm-06' },
   ],
   history: [
     [220.0, 95.5, 80.0, 60.0, 110.0, 35.0],
@@ -123,7 +114,6 @@ export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
   await prisma.outputFile.deleteMany()
   await prisma.billingPeriod.deleteMany()
   await prisma.meterDevice.deleteMany()
-  await prisma.cloudConnection.deleteMany()
   await prisma.unit.deleteMany()
   await prisma.building.deleteMany()
   await prisma.tariff.deleteMany()
@@ -170,17 +160,6 @@ export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
       },
     })
 
-    const connection = await prisma.cloudConnection.create({
-      data: {
-        buildingId: building.id,
-        provider: seed.provider,
-        label: seed.connectionLabel,
-        encryptedCredentials: new Uint8Array(
-          encryptCredentials(JSON.stringify({ source: 'seed', building: seed.name })),
-        ),
-      },
-    })
-
     const units = []
     for (const u of seed.units) {
       const unit = await prisma.unit.create({
@@ -194,7 +173,6 @@ export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
       const device = await prisma.meterDevice.create({
         data: {
           unitId: unit.id,
-          connectionId: connection.id,
           providerDeviceId: u.providerDeviceId,
           label: `Disyuntor cochera ${u.label}`,
         },

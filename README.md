@@ -7,8 +7,9 @@ line item in the monthly expensas statement.
 See [`CLAUDE.md`](./CLAUDE.md) for the full product/architecture guide, [`CONTEXT.md`](./CONTEXT.md)
 for the domain glossary, and [`docs/adr/`](./docs/adr) for recorded decisions.
 
-> Status: **skeleton**. Integrations (Shelly API, CSV profiles, tariff rules) are typed stubs
-> marked `// TODO(evon):`. Search the repo for `TODO(evon)` to find them.
+Every meter device belongs to one project-wide Tuya account. Its server-only credentials come
+from `TUYA_ACCESS_KEY` and `TUYA_SECRET_KEY`; device records store only the globally unique Tuya
+device ID.
 
 ## Stack
 
@@ -19,7 +20,7 @@ Biome · Vitest · Zod · Resend · Cloudflare R2 · Vercel (+ Cron). Package ma
 
 ```bash
 pnpm install                 # installs deps + generates the Prisma client (postinstall)
-cp .env.example .env         # then fill in ENCRYPTION_KEY, AUTH_SECRET, CRON_SECRET (see below)
+cp .env.example .env         # then fill in Tuya credentials, AUTH_SECRET and CRON_SECRET
 docker compose up -d         # local Postgres on :5432 (matches the default DATABASE_URL)
 pnpm prisma:migrate          # apply the initial migration
 pnpm dev                     # Next.js dev server
@@ -28,7 +29,6 @@ pnpm dev                     # Next.js dev server
 Generate the required secrets:
 
 ```bash
-openssl rand -base64 32      # use for ENCRYPTION_KEY (must decode to 32 bytes)
 openssl rand -base64 32      # use for AUTH_SECRET
 openssl rand -base64 32      # use for CRON_SECRET
 ```
@@ -49,6 +49,6 @@ openssl rand -base64 32      # use for CRON_SECRET
 
 ## Monthly close (cron)
 
-Vercel Cron calls `POST /api/cron/monthly-close` on day 1 at 06:00 UTC (`vercel.json`). The route
-is guarded by `Authorization: Bearer $CRON_SECRET` (Vercel attaches this automatically). It runs
+Vercel Cron polls Tuya daily at 06:00 UTC and calls `POST /api/cron/monthly-close` daily at 07:00
+UTC (`vercel.json`). Cron routes require `Authorization: Bearer $CRON_SECRET`. The close route runs
 the orchestrator for one building per invocation. See `src/server/orchestration/billing-cycle.ts`.

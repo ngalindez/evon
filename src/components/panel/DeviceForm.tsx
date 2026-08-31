@@ -7,11 +7,9 @@ import Link from 'next/link'
 import { useState } from 'react'
 
 type Unit = { id: string; label: string }
-type Connection = { id: string; provider: string; label: string | null }
 
 type Device = {
   unitId: string
-  connectionId: string
   providerDeviceId: string
   label: string | null
 }
@@ -19,39 +17,18 @@ type Device = {
 type Props = {
   initial?: Device
   units: Unit[]
-  connections: Connection[]
   action: (formData: FormData) => Promise<unknown>
   submitLabel: string
   cancelHref: string
 }
 
-const PROVIDER_LABEL: Record<string, string> = {
-  shelly: 'Shelly',
-  tuya: 'Tuya',
-  ewelink: 'eWeLink',
-}
-
-function connectionLabel(c: Connection): string {
-  const provider = PROVIDER_LABEL[c.provider] ?? c.provider
-  return c.label ? `${c.label} (${provider})` : provider
-}
-
-export function DeviceForm({
-  initial,
-  units,
-  connections,
-  action,
-  submitLabel,
-  cancelHref,
-}: Props) {
+export function DeviceForm({ initial, units, action, submitLabel, cancelHref }: Props) {
   const [pending, setPending] = useState(false)
   const noUnits = units.length === 0
-  const noConnections = connections.length === 0
-  const blocked = noUnits || noConnections
 
   return (
     <Card padded>
-      {blocked && (
+      {noUnits && (
         <div
           style={{
             background: 'var(--warning-soft)',
@@ -62,10 +39,7 @@ export function DeviceForm({
             marginBottom: 18,
           }}
         >
-          {noUnits && <p style={{ margin: 0 }}>Cargá al menos una unidad antes de un disyuntor.</p>}
-          {noConnections && (
-            <p style={{ margin: 0 }}>Cargá una conexión al cloud antes de un disyuntor.</p>
-          )}
+          <p style={{ margin: 0 }}>Cargá al menos una unidad antes de un disyuntor.</p>
         </div>
       )}
 
@@ -103,37 +77,14 @@ export function DeviceForm({
           </select>
         </div>
 
-        <div className="evon-field">
-          <label className="evon-field__label" htmlFor="connectionId">
-            Conexión al cloud
-          </label>
-          <select
-            id="connectionId"
-            name="connectionId"
-            defaultValue={initial?.connectionId ?? ''}
-            className="evon-select"
-            required
-            disabled={noConnections}
-          >
-            <option value="" disabled>
-              Seleccionar…
-            </option>
-            {connections.map((c) => (
-              <option key={c.id} value={c.id}>
-                {connectionLabel(c)}
-              </option>
-            ))}
-          </select>
-        </div>
-
         <Input
           name="providerDeviceId"
-          label="Device ID del cloud"
+          label="Device ID de Tuya"
           defaultValue={initial?.providerDeviceId ?? ''}
           required
           mono
-          placeholder="shelly-1a2b"
-          hint="Identificador con el que el cloud direcciona este disyuntor."
+          placeholder="tuya-device-id"
+          hint="Identificador del disyuntor en el proyecto Tuya."
         />
 
         <Input
@@ -144,7 +95,7 @@ export function DeviceForm({
         />
 
         <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
-          <Button type="submit" loading={pending} disabled={blocked}>
+          <Button type="submit" loading={pending} disabled={noUnits}>
             {submitLabel}
           </Button>
           <Link href={cancelHref}>

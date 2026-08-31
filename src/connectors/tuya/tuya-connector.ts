@@ -1,6 +1,5 @@
 import { createHash, createHmac } from 'node:crypto'
 
-import type { ConnectorCredentials, MeterConnector } from '@/connectors/meter-connector'
 import { getEnv } from '@/infra/config/env'
 import { money } from '@/lib/money'
 import type { CounterReading } from '@/lib/types'
@@ -27,19 +26,15 @@ type DeviceSpecifications = { status: SpecificationItem[] }
  * counter reader — period consumption is the difference between two reads (done in the metering
  * layer). See tuya_test.py for the reference request flow.
  */
-export class TuyaConnector implements MeterConnector {
+export class TuyaConnector {
   private accessKey?: string
   private secretKey?: string
   private accessToken?: string
 
-  async authenticate(credentials: ConnectorCredentials): Promise<void> {
-    const accessKey = typeof credentials.accessKey === 'string' ? credentials.accessKey : ''
-    const secretKey = typeof credentials.secretKey === 'string' ? credentials.secretKey : ''
-    if (!accessKey || !secretKey) {
-      throw new Error('Tuya: credentials must include "accessKey" and "secretKey".')
-    }
-    this.accessKey = accessKey
-    this.secretKey = secretKey
+  async authenticate(): Promise<void> {
+    const env = getEnv()
+    this.accessKey = env.TUYA_ACCESS_KEY
+    this.secretKey = env.TUYA_SECRET_KEY
     this.accessToken = await this.fetchToken()
   }
 
@@ -78,8 +73,6 @@ export class TuyaConnector implements MeterConnector {
       raw: { scale, specifications, status: res },
     }
   }
-
-  // ---- Tuya request signing (HMAC-SHA256, see tuya_test.py) ----
 
   private async fetchToken(): Promise<string> {
     const res = await this.signedRequest<{ access_token: string }>(

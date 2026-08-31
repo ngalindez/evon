@@ -15,14 +15,12 @@ export default async function SettingsPage() {
       prisma.building.count(),
       prisma.unit.count(),
       prisma.meterDevice.count(),
-      prisma.cloudConnection.count(),
       prisma.tariff.count(),
     ]),
     prisma.billingPeriod.count(),
   ])
-  const [buildings, units, devices, connections, tariffs] = counts
+  const [buildings, units, devices, tariffs] = counts
 
-  const encryptionConfigured = !!process.env.ENCRYPTION_KEY
   const cronConfigured = !!process.env.CRON_SECRET
 
   return (
@@ -94,7 +92,6 @@ export default async function SettingsPage() {
             <CountRow label="Consorcios" value={buildings} />
             <CountRow label="Unidades funcionales" value={units} />
             <CountRow label="Disyuntores" value={devices} />
-            <CountRow label="Conexiones al cloud" value={connections} />
             <CountRow label="Tarifas" value={tariffs} />
             <CountRow label="Períodos" value={periodCount} />
           </ul>
@@ -115,16 +112,6 @@ export default async function SettingsPage() {
               gap: 6,
             }}
           >
-            <CountRow
-              label="ENCRYPTION_KEY"
-              valueNode={
-                encryptionConfigured ? (
-                  <Badge tone="success">Configurada</Badge>
-                ) : (
-                  <Badge tone="danger">Falta</Badge>
-                )
-              }
-            />
             <CountRow
               label="CRON_SECRET"
               valueNode={

@@ -1,10 +1,6 @@
 const READ_ERRORS = {
   default: 'No se pudo leer el dispositivo.',
-  shellyUnavailable: 'Todavía no podemos conectar con Shelly Cloud.',
-  ewelinkUnavailable: 'Todavía no podemos conectar con eWeLink.',
   unavailable: 'Esta operación todavía no está disponible.',
-  missingTuyaCredentials:
-    'Faltan credenciales de Tuya. Revisá Access Key y Secret Key en la conexión cloud.',
   invalidTuyaCredentials: 'Las credenciales de Tuya no son válidas.',
   tuyaDeviceNotFound: 'No se encontró el dispositivo en Tuya. Verificá el Device ID.',
   tuyaPermissionDenied:
@@ -13,8 +9,6 @@ const READ_ERRORS = {
   incompatibleMeter:
     'El dispositivo no reportó consumo acumulado. Verificá que sea un medidor compatible.',
   tuyaUnavailable: 'No se pudo contactar al cloud de Tuya. Intentá de nuevo en unos minutos.',
-  corruptCredentials:
-    'Las credenciales guardadas están corruptas. Volvé a cargar la conexión cloud.',
   tuyaReadFailed: 'No se pudo leer el dispositivo en Tuya. Verificá credenciales y Device ID.',
 } as const
 
@@ -28,22 +22,11 @@ export function toUserFacingError(error: unknown): UserFacingReadError {
     typeof error === 'string' ? error.trim() : error instanceof Error ? error.message.trim() : ''
   if (!trimmed) return READ_ERRORS.default
 
-  if (/^TODO\(evon\):\s*ShellyConnector/i.test(trimmed)) {
-    return READ_ERRORS.shellyUnavailable
-  }
-  if (/^TODO\(evon\):\s*EwelinkConnector/i.test(trimmed)) {
-    return READ_ERRORS.ewelinkUnavailable
-  }
   if (/^TODO\(evon\):/i.test(trimmed)) {
     return READ_ERRORS.unavailable
   }
   if (/ is not implemented yet$/i.test(trimmed)) {
-    if (/Shelly/i.test(trimmed)) return READ_ERRORS.shellyUnavailable
-    if (/Ewelink/i.test(trimmed)) return READ_ERRORS.ewelinkUnavailable
     return READ_ERRORS.unavailable
-  }
-  if (/credentials must include "accessKey"/i.test(trimmed)) {
-    return READ_ERRORS.missingTuyaCredentials
   }
   if (/Tuya HTTP 401/i.test(trimmed)) {
     return READ_ERRORS.invalidTuyaCredentials
@@ -62,9 +45,6 @@ export function toUserFacingError(error: unknown): UserFacingReadError {
   }
   if (/Tuya HTTP/i.test(trimmed)) {
     return READ_ERRORS.tuyaUnavailable
-  }
-  if (/Las credenciales guardadas no son JSON válido/i.test(trimmed)) {
-    return READ_ERRORS.corruptCredentials
   }
   if (/^Tuya:/i.test(trimmed)) {
     return READ_ERRORS.tuyaReadFailed

@@ -12,9 +12,10 @@ describe('TuyaConnector', () => {
   beforeEach(() => {
     vi.stubEnv('DATABASE_URL', 'postgresql://example.test/evon')
     vi.stubEnv('DIRECT_URL', 'postgresql://example.test/evon')
-    vi.stubEnv('ENCRYPTION_KEY', Buffer.alloc(32).toString('base64'))
     vi.stubEnv('AUTH_SECRET', 'test-auth-secret')
     vi.stubEnv('CRON_SECRET', 'test-cron-secret')
+    vi.stubEnv('TUYA_ACCESS_KEY', 'project-access-key')
+    vi.stubEnv('TUYA_SECRET_KEY', 'project-secret-key')
     vi.stubEnv('TUYA_API_BASE', 'https://tuya.example.test')
   })
 
@@ -49,7 +50,7 @@ describe('TuyaConnector', () => {
       )
 
     const connector = new TuyaConnector()
-    await connector.authenticate({ accessKey: 'client-id', secretKey: 'client-secret' })
+    await connector.authenticate()
     const reading = await connector.readCounter('device-1')
 
     expect(reading.counterKwh).toBe('1.234')
@@ -59,5 +60,8 @@ describe('TuyaConnector', () => {
       'https://tuya.example.test/v1.0/devices/device-1/specifications',
       'https://tuya.example.test/v1.0/devices/device-1/status',
     ])
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      headers: expect.objectContaining({ client_id: 'project-access-key' }),
+    })
   })
 })
