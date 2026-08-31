@@ -13,13 +13,6 @@ datasource db {
   provider = "postgresql"
 }
 
-// Smart-breaker cloud provider. shelly is the only MVP implementation; tuya/ewelink are V2.
-enum Provider {
-  shelly
-  tuya
-  ewelink
-}
-
 // Billing period lifecycle. See docs/adr/0001-billing-period-state-machine.md.
 enum PeriodStatus {
   open
@@ -68,9 +61,8 @@ model Building {
   exportProfile String @default("generic") @map("export_profile")
   timezone      String @default("America/Argentina/Buenos_Aires")
 
-  units            Unit[]
-  cloudConnections CloudConnection[]
-  billingPeriods   BillingPeriod[]
+  units          Unit[]
+  billingPeriods BillingPeriod[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -101,37 +93,14 @@ model Unit {
   @@map("units")
 }
 
-// A cloud account for a manufacturer (e.g. one Shelly account) scoped to a building.
-model CloudConnection {
-  id         String   @id @default(cuid())
-  buildingId String   @map("building_id")
-  building   Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
-
-  provider Provider
-  label    String?
-  // AES-256-GCM ciphertext of the cloud credentials. NEVER plaintext, NEVER committed.
-  // Encrypted/decrypted in src/infra/crypto with a key from env. See CLAUDE.md "Cloud credentials".
-  encryptedCredentials Bytes @map("encrypted_credentials")
-
-  meterDevices MeterDevice[]
-
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
-
-  @@index([buildingId])
-  @@map("cloud_connections")
-}
-
 // Smart breaker (disyuntor inteligente): one WiFi meter per parking spot.
 model MeterDevice {
-  id           String          @id @default(cuid())
-  unitId       String          @map("unit_id")
-  unit         Unit            @relation(fields: [unitId], references: [id], onDelete: Cascade)
-  connectionId String          @map("connection_id")
-  connection   CloudConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  id     String @id @default(cuid())
+  unitId String @map("unit_id")
+  unit   Unit   @relation(fields: [unitId], references: [id], onDelete: Cascade)
 
-  // The id used to address this device in the provider's cloud API.
-  providerDeviceId String  @map("provider_device_id")
+  // The id used to address this device in the project-wide Tuya account.
+  providerDeviceId String  @unique @map("provider_device_id")
   label            String?
 
   samples MeterSample[]
@@ -139,7 +108,6 @@ model MeterDevice {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  @@unique([connectionId, providerDeviceId])
   @@index([unitId])
   @@map("meter_devices")
 }

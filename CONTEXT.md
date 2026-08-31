@@ -23,7 +23,7 @@ The electricity utility (EDESUR / EDENOR) that defines the per-kWh tariff.
 _Avoid_: provider, utility company.
 
 **Smart breaker**:
-A WiFi meter (Shelly first) in a parking spot's panel; the source of consumption data.
+A Tuya WiFi meter in a parking spot's panel; the source of consumption data.
 _Avoid_: disyuntor, meter (the device is the breaker; its data is a Reading).
 
 **Tariff**:
@@ -61,8 +61,9 @@ _Avoid_: charge, item, row.
 ## Relationships
 
 - A **Building admin** owns many **Buildings** (tenant root).
-- A **Building** has many **Units** and one-or-more **cloud connections**.
-- A **Smart breaker** belongs to one **Unit** and one cloud connection.
+- A **Building** has many **Units**.
+- A **Smart breaker** belongs to one **Unit** and is addressed by its globally unique device ID in
+  Evon's single project-wide Tuya account.
 - A **Tariff** is global, looked up by **Distribuidora** + effective date — not owned by a Building.
 - A **Billing period** belongs to one **Building**; it has many **Readings** and many **Billing lines**.
 - A **Reading** belongs to one Billing period + one Smart breaker.

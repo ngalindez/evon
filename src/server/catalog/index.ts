@@ -1,4 +1,4 @@
-import type { Building, Provider } from '@prisma/client'
+import type { Building } from '@prisma/client'
 
 import type { DeviceStatus } from '@/components/ds/StatusDot'
 import { prisma } from '@/infra/db/client'
@@ -61,15 +61,14 @@ export function listBuildingsForPicker() {
   })
 }
 
-/** A row joining a MeterDevice with its Unit, Provider and most recent counter sample. */
+/** A MeterDevice row with its Unit and most recent counter sample. */
 export type DeviceRow = {
   /** MeterDevice id. */
   id: string
   /** Unit label (e.g. "3.º B"). */
   uf: string
-  /** Cloud-side device id (e.g. "shelly-1a2b"). */
+  /** Tuya device id. */
   providerDeviceId: string
-  provider: Provider
   status: DeviceStatus
   /** Latest cumulative counter (kWh) as a string, or null if never read. */
   lastCounterKwh: string | null
@@ -92,7 +91,7 @@ export function deriveStatus(readAt: Date | null, now: Date): DeviceStatus {
   return 'offline'
 }
 
-/** All MeterDevices in a Building, decorated with Unit, Provider, and latest counter sample. */
+/** All MeterDevices in a Building, decorated with Unit and latest counter sample. */
 export async function listDeviceRows(
   buildingId: string,
   now: Date = new Date(),
@@ -101,7 +100,6 @@ export async function listDeviceRows(
     where: { unit: { buildingId } },
     include: {
       unit: { select: { label: true } },
-      connection: { select: { provider: true } },
       samples: { orderBy: { readAt: 'desc' }, take: 1 },
     },
     orderBy: [{ unit: { label: 'asc' } }],
@@ -113,7 +111,6 @@ export async function listDeviceRows(
       id: d.id,
       uf: d.unit.label,
       providerDeviceId: d.providerDeviceId,
-      provider: d.connection.provider,
       status: deriveStatus(latest?.readAt ?? null, now),
       lastCounterKwh: latest ? latest.counterKwh.toString() : null,
       lastReadAt: latest?.readAt ?? null,
@@ -189,7 +186,7 @@ export function deleteBuilding(id: string) {
 export async function listBuildingsWithCounts() {
   const buildings = await prisma.building.findMany({
     include: {
-      _count: { select: { units: true, cloudConnections: true } },
+      _count: { select: { units: true } },
     },
     orderBy: { name: 'asc' },
   })
@@ -213,7 +210,6 @@ export async function listBuildingsWithCounts() {
   return buildings.map((b) => ({
     ...b,
     unitCount: b._count.units,
-    connectionCount: b._count.cloudConnections,
     deviceCount: deviceCountByBuilding.get(b.id) ?? 0,
   }))
 }
@@ -264,73 +260,10 @@ export function listUnitsForBuilding(buildingId: string) {
   })
 }
 
-// ----------------- Cloud connections -----------------
-
-export type CloudConnectionInput = {
-  provider: Provider
-  label?: string | null
-  /** Plaintext JSON credentials — server encrypts before persisting. Pass undefined to keep existing. */
-  credentialsPlaintext?: string
-}
-
-export function getCloudConnection(id: string) {
-  return prisma.cloudConnection.findUnique({ where: { id } })
-}
-
-export function listConnectionsForBuilding(buildingId: string) {
-  return prisma.cloudConnection.findMany({
-    where: { buildingId },
-    include: { _count: { select: { meterDevices: true } } },
-    orderBy: { createdAt: 'asc' },
-  })
-}
-
-export async function createCloudConnection(buildingId: string, input: CloudConnectionInput) {
-  const { encryptCredentials } = await import('@/infra/crypto')
-  if (!input.credentialsPlaintext) {
-    throw new Error('Las credenciales son requeridas al crear una conexión.')
-  }
-  const { verifyConnectionCredentials } = await import('@/server/metering')
-  await verifyConnectionCredentials(input.provider, input.credentialsPlaintext)
-  return prisma.cloudConnection.create({
-    data: {
-      buildingId,
-      provider: input.provider,
-      label: input.label ?? null,
-      encryptedCredentials: new Uint8Array(encryptCredentials(input.credentialsPlaintext)),
-    },
-  })
-}
-
-export async function updateCloudConnection(id: string, input: CloudConnectionInput) {
-  const { encryptCredentials } = await import('@/infra/crypto')
-  if (input.credentialsPlaintext) {
-    const { verifyConnectionCredentials } = await import('@/server/metering')
-    await verifyConnectionCredentials(input.provider, input.credentialsPlaintext)
-    return prisma.cloudConnection.update({
-      where: { id },
-      data: {
-        provider: input.provider,
-        label: input.label ?? null,
-        encryptedCredentials: new Uint8Array(encryptCredentials(input.credentialsPlaintext)),
-      },
-    })
-  }
-  return prisma.cloudConnection.update({
-    where: { id },
-    data: { provider: input.provider, label: input.label ?? null },
-  })
-}
-
-export function deleteCloudConnection(id: string) {
-  return prisma.cloudConnection.delete({ where: { id } })
-}
-
 // ----------------- Meter devices -----------------
 
 export type MeterDeviceInput = {
   unitId: string
-  connectionId: string
   providerDeviceId: string
   label?: string | null
 }
@@ -340,7 +273,6 @@ export function getMeterDevice(id: string) {
     where: { id },
     include: {
       unit: { select: { id: true, label: true, buildingId: true } },
-      connection: { select: { id: true, label: true, provider: true, buildingId: true } },
     },
   })
 }
@@ -349,7 +281,6 @@ export function createMeterDevice(input: MeterDeviceInput) {
   return prisma.meterDevice.create({
     data: {
       unitId: input.unitId,
-      connectionId: input.connectionId,
       providerDeviceId: input.providerDeviceId,
       label: input.label ?? null,
     },
@@ -361,7 +292,6 @@ export function updateMeterDevice(id: string, input: MeterDeviceInput) {
     where: { id },
     data: {
       unitId: input.unitId,
-      connectionId: input.connectionId,
       providerDeviceId: input.providerDeviceId,
       label: input.label ?? null,
     },

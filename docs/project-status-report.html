@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Informe de estado actual del proyecto Evon." />
+    <title>Evon — Informe de estado</title>
+    <style>
+      :root {
+        --ink: #172723;
+        --muted: #52615c;
+        --paper: #f7f7f4;
+        --surface: #ffffff;
+        --line: #dbe3de;
+        --green: #155247;
+        --green-dark: #103d35;
+        --accent: #9fc83e;
+        --notice: #f3efe4;
+        --notice-line: #dfd3b4;
+        --notice-ink: #725516;
+        --ok: #176b45;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: var(--paper);
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        line-height: 1.5;
+      }
+
+      .page { max-width: 1040px; margin: 0 auto; padding: 28px; }
+
+      header {
+        padding: 38px 44px 34px;
+        border-top: 7px solid var(--accent);
+        border-radius: 14px;
+        color: white;
+        background: var(--green-dark);
+      }
+
+      .eyebrow {
+        margin: 0 0 13px;
+        color: #d7e8af;
+        font-size: 12px;
+        font-weight: 760;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+      }
+
+      h1, h2, h3, p { margin-top: 0; }
+      h1 { max-width: 760px; margin-bottom: 9px; font-size: clamp(32px, 5vw, 48px); line-height: 1.08; letter-spacing: -.04em; }
+      .lede { max-width: 760px; margin-bottom: 0; color: #dce8e3; font-size: 17px; }
+
+      .status {
+        display: grid;
+        grid-template-columns: 185px 1fr;
+        gap: 20px;
+        align-items: center;
+        margin: 22px 0 42px;
+        padding: 20px 24px;
+        border: 1px solid var(--notice-line);
+        border-radius: 12px;
+        background: var(--notice);
+      }
+
+      .status strong, .tag { color: var(--notice-ink); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+      .status p { margin: 0; font-size: 16px; }
+
+      section { margin: 40px 0; }
+      h2 { margin-bottom: 9px; font-size: 23px; letter-spacing: -.025em; }
+      .section-intro { max-width: 830px; margin-bottom: 16px; color: var(--muted); }
+
+      .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+      .metric { padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+      .metric b { display: block; margin-bottom: 6px; color: var(--ok); font-size: 24px; line-height: 1; }
+      .metric span { color: var(--muted); font-size: 13px; }
+
+      .flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+      .flow-step { position: relative; min-height: 132px; padding: 20px; }
+      .flow-step + .flow-step { border-left: 1px solid var(--line); }
+      .flow-step + .flow-step::before { position: absolute; top: 20px; left: -8px; width: 15px; height: 15px; border-top: 1px solid var(--line); border-right: 1px solid var(--line); background: var(--surface); content: ""; transform: rotate(45deg); }
+      .flow-step span { display: block; margin-bottom: 10px; color: var(--green); font-size: 12px; font-weight: 800; letter-spacing: .08em; }
+      .flow-step strong { display: block; font-size: 15px; }
+      .flow-step p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+
+      .detail-table { width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; border-spacing: 0; background: var(--surface); }
+      .detail-table th, .detail-table td { padding: 15px 18px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+      .detail-table th { color: var(--green); background: #edf3f0; font-size: 12px; letter-spacing: .07em; text-transform: uppercase; }
+      .detail-table td { color: var(--muted); font-size: 14px; }
+      .detail-table td:first-child { width: 21%; color: var(--ink); font-weight: 720; }
+      .detail-table tr:last-child td { border-bottom: 0; }
+
+      .gaps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
+      .gap { min-height: 196px; padding: 22px; }
+      .gap + .gap { border-left: 1px solid var(--line); }
+      .gap h3 { margin: 7px 0; }
+      .gap p { margin-bottom: 0; color: var(--muted); font-size: 14px; }
+
+      .roadmap { display: grid; gap: 10px; }
+      .step {
+        display: grid;
+        grid-template-columns: 78px 180px 1fr 215px;
+        gap: 16px;
+        align-items: start;
+        padding: 18px 20px;
+        border: 1px solid var(--line);
+        border-left: 4px solid var(--accent);
+        border-radius: 0 11px 11px 0;
+        background: var(--surface);
+      }
+
+      .phase { color: var(--green); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+      .outcome { font-weight: 740; }
+      .work, .gate { color: var(--muted); font-size: 14px; }
+      .gate { padding-left: 15px; border-left: 1px solid var(--line); }
+      .gate b { display: block; margin-bottom: 3px; color: var(--ink); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
+
+      .definition { padding: 26px 29px; border-radius: 12px; color: white; background: var(--green-dark); }
+      .definition h2 { margin-bottom: 7px; }
+      .definition p { max-width: 800px; margin-bottom: 0; color: #d5e0db; }
+      footer { padding: 4px 2px 0; color: var(--muted); font-size: 12px; }
+
+      @media (max-width: 760px) {
+        .page { padding: 16px; }
+        header { padding: 30px 26px; }
+        .status, .metrics, .flow, .gaps { grid-template-columns: 1fr; }
+        .status { gap: 9px; }
+        .flow-step + .flow-step, .gap + .gap { border-top: 1px solid var(--line); border-left: 0; }
+        .flow-step + .flow-step::before { display: none; }
+        .detail-table { display: block; overflow: visible; border: 0; background: transparent; }
+        .detail-table thead { display: none; }
+        .detail-table tbody, .detail-table tr, .detail-table td { display: block; width: auto; }
+        .detail-table tr { margin-bottom: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+        .detail-table td { min-width: 0; padding: 13px 18px; border-bottom: 0; }
+        .detail-table td:first-child { padding-bottom: 4px; }
+        .detail-table td:not(:first-child)::before { display: block; margin-bottom: 4px; color: var(--green); content: attr(data-label); font-size: 11px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+        .step { grid-template-columns: 1fr; gap: 4px; }
+        .gate { padding: 10px 0 0; border-top: 1px solid var(--line); border-left: 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header>
+        <p class="eyebrow">Evon · informe de estado · 31 de agosto de 2026</p>
+        <h1>Estado del proyecto y preparación del piloto Tuya.</h1>
+        <p class="lede">El ciclo técnico de facturación está implementado para medidores Tuya de contador acumulado. El siguiente paso es validarlo con dispositivos reales y la configuración operativa del piloto.</p>
+      </header>
+
+      <section class="status" aria-label="Estado actual del proyecto">
+        <strong>Estado actual</strong>
+        <p><b>Implementación local avanzada; piloto aún no validado.</b> El sistema puede tomar muestras de Tuya, derivar consumo diario, aplicar tarifa por día, generar cargos, CSV/PDF y almacenar archivos. Falta comprobar ese recorrido de punta a punta con datos y servicios reales.</p>
+      </section>
+
+      <section>
+        <h2>Validación actual</h2>
+        <p class="section-intro">Estos resultados verifican la lógica en local. No constituyen una ejecución contra dispositivos Tuya, R2, Resend ni una base de producción.</p>
+        <div class="metrics">
+          <div class="metric"><b>51</b><span>pruebas unitarias aprobadas</span></div>
+          <div class="metric"><b>16</b><span>archivos de prueba aprobados</span></div>
+          <div class="metric"><b>OK</b><span>TypeScript y build de producción aprobados</span></div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Flujo automatizado implementado</h2>
+        <p class="section-intro">El cierre se ejecuta para un edificio a la vez. Si una etapa falla, el período queda en <code>failed</code> y puede reintentarse; al completar, pasa a <code>pending_review</code>.</p>
+        <div class="flow">
+          <div class="flow-step"><span>01</span><strong>Muestras diarias</strong><p>El cron lee y guarda el contador acumulado de cada dispositivo Tuya.</p></div>
+          <div class="flow-step"><span>02</span><strong>Consumo mensual</strong><p>Se calculan diferencias diarias y se rechazan días faltantes o contadores que retroceden.</p></div>
+          <div class="flow-step"><span>03</span><strong>Facturación</strong><p>Se agrupa por unidad y se aplica la tarifa vigente en cada día.</p></div>
+          <div class="flow-step"><span>04</span><strong>Artefactos</strong><p>Se generan CSV y PDF por unidad, se guardan en R2 y se registran.</p></div>
+          <div class="flow-step"><span>05</span><strong>Revisión</strong><p>Se adjunta el CSV por email y el período queda pendiente de aprobación.</p></div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Estado por frente</h2>
+        <table class="detail-table">
+          <thead>
+            <tr><th>Frente</th><th>Implementado</th><th>Pendiente / límite actual</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Medición</td><td data-label="Implementado">Se almacenan muestras crudas del contador, se grafican series de uso y se deriva consumo diario y mensual. Tuya autentica, consulta la escala real del dispositivo y lee <code>total_forward_energy</code>.</td><td data-label="Pendiente / límite actual">Falta validar credenciales, dispositivo físico y disponibilidad de la API de Tuya. El cierre exige una secuencia completa de muestras diarias, sin huecos.</td></tr>
+            <tr><td>Facturación</td><td data-label="Implementado">Las líneas se recalculan desde las muestras. Cada día usa su tarifa vigente; se guarda el detalle de precio diario y el importe final se redondea a dos decimales.</td><td data-label="Pendiente / límite actual">El modelo actual cubre solo precio por kWh. IVA, recargos, cargo fijo, margen y la fuente operativa de tarifas aún no están definidos.</td></tr>
+            <tr><td>Cierre mensual</td><td data-label="Implementado">El cron de las 07:00 UTC busca un período abierto o fallido del mes anterior, reclama un edificio y ejecuta el cierre. El estado cambia a <code>failed</code> ante error.</td><td data-label="Pendiente / límite actual">Debe validarse en producción con la ventana real de muestras diarias y los límites de duración de Vercel.</td></tr>
+            <tr><td>Archivos y aviso</td><td data-label="Implementado">Se genera el CSV genérico, un PDF por unidad, se suben a Cloudflare R2 y se registra cada <code>output_file</code>. Resend envía el CSV con una clave de idempotencia.</td><td data-label="Pendiente / límite actual">Faltan credenciales reales, formato específico del software del piloto y una prueba de entrega completa de R2/Resend.</td></tr>
+            <tr><td>Panel</td><td data-label="Implementado">Permite administrar edificios, unidades, dispositivos y tarifas; muestra consumo, revisión, historial y descarga de CSV.</td><td data-label="Pendiente / límite actual">El panel usa el administrador sembrado y el edificio activo por defecto. No hay selección ni alcance real por usuario autenticado.</td></tr>
+            <tr><td>Acceso</td><td data-label="Implementado">Auth.js, sesión JWT, middleware y el campo de hash de contraseña están presentes en la estructura.</td><td data-label="Pendiente / límite actual">No existe validación de credenciales ni callback de autorización. El login redirige al panel y no protege los datos por administrador.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>Dependencias para pasar a piloto</h2>
+        <div class="gaps">
+          <article class="gap">
+            <span class="tag">Dispositivo y datos</span>
+            <h3>Tuya en condiciones reales</h3>
+            <p>La dependencia técnica principal es contar con dispositivos y credenciales del piloto, y comprobar que la nube provee el contador de forma confiable durante el período.</p>
+          </article>
+          <article class="gap">
+            <span class="tag">Definiciones de negocio</span>
+            <h3>Formato y tarifa del piloto</h3>
+            <p>Falta recibir el layout real de importación, la referencia de cada unidad y las reglas finales que determinan el importe facturable.</p>
+          </article>
+          <article class="gap">
+            <span class="tag">Entorno operativo</span>
+            <h3>Servicios configurados</h3>
+            <p>Neon, las credenciales del único proyecto Tuya, los secretos de cron, R2 y Resend deben configurarse y verificarse juntos. Las credenciales Tuya son variables de entorno del servidor; no se guardan en la base.</p>
+          </article>
+        </div>
+      </section>
+
+      <section>
+        <h2>Hoja de ruta</h2>
+        <div class="roadmap">
+          <article class="step">
+            <div class="phase">Fase 1</div>
+            <div class="outcome">Validación Tuya</div>
+            <div class="work">Configurar las credenciales y el dispositivo físico, confirmar la escala y semántica del contador y observar la toma diaria de muestras.</div>
+            <div class="gate"><b>Salida</b>Una secuencia diaria de muestras reales, sin huecos, para un dispositivo del piloto.</div>
+          </article>
+          <article class="step">
+            <div class="phase">Fase 2</div>
+            <div class="outcome">Cierre piloto</div>
+            <div class="work">Cargar la tarifa y el perfil CSV reales, configurar R2/Resend y ejecutar el cierre automatizado del mes anterior con un edificio.</div>
+            <div class="gate"><b>Salida</b>El administrador recibe y revisa un CSV real generado desde muestras de Tuya.</div>
+          </article>
+          <article class="step">
+            <div class="phase">Fase 3</div>
+            <div class="outcome">Acceso multiadministrador</div>
+            <div class="work">Implementar hash/verificación de contraseña, autorización de rutas y alcance de todas las lecturas y escrituras al <code>building_admin</code> de sesión.</div>
+            <div class="gate"><b>Salida</b>Cada administrador ve y modifica exclusivamente sus edificios.</div>
+          </article>
+          <article class="step">
+            <div class="phase">Fase 4</div>
+            <div class="outcome">Preparación productiva</div>
+            <div class="work">Ejecutar pruebas de punta a punta con servicios reales, resolver el lint global, instrumentar alertas y supervisar el primer cierre completo.</div>
+            <div class="gate"><b>Salida</b>Un ciclo real completado, importado por el administrador y recuperable ante una falla.</div>
+          </article>
+        </div>
+      </section>
+
+      <section class="definition">
+        <h2>Criterio de producto completo</h2>
+        <p>Un administrador autenticado configura sus edificios, Evon toma las muestras de sus medidores Tuya, calcula un importe reconstruible por unidad y entrega el CSV correcto para importar a su software de expensas.</p>
+      </section>
+
+      <section>
+        <h2>Fuera del camino crítico</h2>
+        <p class="section-intro">La aplicación de residentes, control remoto de carga, reservas, integración directa con SIRO y conciliación de pagos siguen fuera del MVP.</p>
+      </section>
+
+      <footer>Base del informe: código en <code>main</code> al 31 de agosto de 2026. Pruebas, TypeScript y build ejecutados localmente.</footer>
+    </main>
+  </body>
+</html>

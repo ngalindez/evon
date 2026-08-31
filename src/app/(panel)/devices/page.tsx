@@ -1,4 +1,3 @@
-import { Badge, type BadgeTone } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
 import { StatusDot } from '@/components/ds/StatusDot'
@@ -6,27 +5,14 @@ import { Tag } from '@/components/ds/Tag'
 import { ClickableTableRow } from '@/components/panel/ClickableTableRow'
 import { fmtNum, formatRelative } from '@/lib/format'
 import { getActiveBuilding, listDeviceRows } from '@/server/catalog'
-import type { Provider } from '@prisma/client'
 import { Building2, Cpu, Filter, Plus, Search } from 'lucide-react'
 import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
 
-const PROVIDER_LABEL: Record<Provider, string> = {
-  shelly: 'Shelly',
-  tuya: 'Tuya',
-  ewelink: 'eWeLink',
-}
-
-const PROVIDER_TONE: Record<Provider, BadgeTone> = {
-  shelly: 'brand',
-  tuya: 'neutral',
-  ewelink: 'info',
-}
-
 export default async function DevicesPage() {
   // TODO(evon): once auth is wired, replace getActiveBuilding() with the admin's selected
-  // building. "Agregar disyuntor" should open the onboarding flow (connectors/shelly first).
+  // building.
   const building = await getActiveBuilding()
 
   if (!building) {
@@ -68,17 +54,14 @@ export default async function DevicesPage() {
           <input placeholder="Buscar por UF o ID de dispositivo" />
         </div>
         <div className="evk-toolbar__filters">
-          <Tag icon={<Filter size={14} strokeWidth={1.9} />}>Todos los fabricantes</Tag>
+          <Tag icon={<Filter size={14} strokeWidth={1.9} />}>Tuya</Tag>
           <Tag>
             {rows.length} {rows.length === 1 ? 'dispositivo' : 'dispositivos'}
           </Tag>
         </div>
       </div>
 
-      <Card
-        title="Disyuntores inteligentes"
-        subtitle="Conectados al cloud del fabricante vía API REST"
-      >
+      <Card title="Disyuntores inteligentes" subtitle="Conectados al proyecto Tuya vía API REST">
         {rows.length === 0 ? (
           <div className="evk-empty" style={{ padding: '64px 20px' }}>
             <Cpu size={26} strokeWidth={1.9} />
@@ -91,7 +74,6 @@ export default async function DevicesPage() {
               <thead>
                 <tr>
                   <th>UF</th>
-                  <th>Fabricante</th>
                   <th>Device ID</th>
                   <th>Estado</th>
                   <th className="num">Acumulado</th>
@@ -104,9 +86,6 @@ export default async function DevicesPage() {
                   return (
                     <ClickableTableRow key={d.id} href={`/devices/${d.id}`}>
                       <td className="evk-table__uf">{d.uf}</td>
-                      <td>
-                        <Badge tone={PROVIDER_TONE[d.provider]}>{PROVIDER_LABEL[d.provider]}</Badge>
-                      </td>
                       <td>
                         <Tag mono icon={<Cpu size={14} strokeWidth={1.9} />}>
                           {d.providerDeviceId}

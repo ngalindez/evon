@@ -9,9 +9,6 @@ const envSchema = z.object({
   DATABASE_URL: z.string().url(),
   DIRECT_URL: z.string().url(),
 
-  // 32-byte key (base64) for AES-256-GCM credential encryption. See src/infra/crypto.
-  ENCRYPTION_KEY: z.string().min(1),
-
   // Auth.js session secret.
   AUTH_SECRET: z.string().min(1),
 
@@ -28,10 +25,9 @@ const envSchema = z.object({
   R2_SECRET_ACCESS_KEY: z.string().optional(),
   R2_BUCKET: z.string().optional(),
 
+  TUYA_ACCESS_KEY: z.string().min(1),
+  TUYA_SECRET_KEY: z.string().min(1),
   TUYA_API_BASE: z.string().url(),
-
-  // Shelly cloud. TODO(evon): exact base URL / auth shape — see CLAUDE.md "Shelly API shape".
-  SHELLY_API_BASE: z.string().optional(),
 
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 })

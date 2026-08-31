@@ -1,8 +1,6 @@
-import type { BillingPeriod, CloudConnection, MeterSample } from '@prisma/client'
-import type { Prisma, Provider } from '@prisma/client'
+import type { BillingPeriod, MeterSample, Prisma } from '@prisma/client'
 
-import { getConnector } from '@/connectors/registry'
-import { decryptCredentials } from '@/infra/crypto'
+import { TuyaConnector } from '@/connectors/tuya/tuya-connector'
 import { prisma } from '@/infra/db/client'
 import { logger } from '@/infra/observability/logger'
 import { argentinaClock, argentinaDateKey } from '@/lib/billing-period'
@@ -17,44 +15,6 @@ import type { ConsumptionWindow } from '@/lib/types'
  * any span is the difference between two snapshots, which is also what drives the usage graph.
  */
 
-/** Decrypt + JSON-parse a connection's stored cloud credentials. */
-function loadCredentials(connection: CloudConnection): Record<string, unknown> {
-  const plaintext = decryptCredentials(Buffer.from(connection.encryptedCredentials))
-  try {
-    return JSON.parse(plaintext) as Record<string, unknown>
-  } catch {
-    throw new Error('Las credenciales guardadas no son JSON válido.')
-  }
-}
-
-// Providers whose connector can actually authenticate today. Shelly/eWeLink are still stubs, so
-// their credentials are stored unvalidated until their connector lands — add them here then.
-const VERIFIABLE_PROVIDERS: Provider[] = ['tuya']
-
-/**
- * Check that credentials actually authenticate against the provider cloud (used on connection
- * save). Providers without a real connector yet (Shelly, eWeLink) can't be checked, so we let
- * those through rather than block — only a genuine auth failure rejects the save.
- */
-export async function verifyConnectionCredentials(
-  provider: Provider,
-  credentialsPlaintext: string,
-): Promise<void> {
-  let credentials: Record<string, unknown>
-  try {
-    credentials = JSON.parse(credentialsPlaintext) as Record<string, unknown>
-  } catch {
-    throw new Error('Las credenciales deben ser un JSON válido.')
-  }
-  if (!VERIFIABLE_PROVIDERS.includes(provider)) return
-  try {
-    await getConnector(provider).authenticate(credentials)
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : 'error desconocido'
-    throw new Error(`No se pudo validar la conexión con el cloud: ${detail}`)
-  }
-}
-
 /**
  * Read a device's current cumulative counter and persist it as a MeterSample.
  *
@@ -64,14 +24,11 @@ export async function verifyConnectionCredentials(
 export async function readDeviceCounter(deviceId: string): Promise<MeterSample> {
   const device = await prisma.meterDevice.findUnique({
     where: { id: deviceId },
-    include: { connection: true },
   })
   if (!device) throw new Error(`Dispositivo ${deviceId} no encontrado.`)
 
-  const credentials = loadCredentials(device.connection)
-  const connector = getConnector(device.connection.provider)
-  // ponytail: re-auths per device. Group by connection + reuse the token if device count grows.
-  await connector.authenticate(credentials)
+  const connector = new TuyaConnector()
+  await connector.authenticate()
   const reading = await connector.readCounter(device.providerDeviceId)
 
   return prisma.meterSample.create({

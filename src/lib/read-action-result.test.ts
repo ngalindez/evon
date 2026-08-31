@@ -5,18 +5,6 @@ import { readActionFailureMessage, toUserFacingError } from './read-action-resul
 const DEFAULT_READ_ERROR = 'No se pudo leer el dispositivo.'
 
 describe('toUserFacingError', () => {
-  it('replaces Shelly TODO stubs with a plain message', () => {
-    expect(toUserFacingError('TODO(evon): ShellyConnector.authenticate')).toBe(
-      'Todavía no podemos conectar con Shelly Cloud.',
-    )
-  })
-
-  it('replaces NotImplementedError messages', () => {
-    expect(toUserFacingError('EwelinkConnector is not implemented yet')).toBe(
-      'Todavía no podemos conectar con eWeLink.',
-    )
-  })
-
   it('simplifies Tuya API errors', () => {
     expect(toUserFacingError('Tuya API error (28841002): device not found')).toBe(
       'No se encontró el dispositivo en Tuya. Verificá el Device ID.',
@@ -40,15 +28,18 @@ describe('readActionFailureMessage', () => {
   it('shows the user-facing message returned by the server', () => {
     expect(
       readActionFailureMessage(
-        { ok: false, error: 'Todavía no podemos conectar con Shelly Cloud.' },
+        {
+          ok: false,
+          error: 'No se pudo leer el dispositivo en Tuya. Verificá credenciales y Device ID.',
+        },
         undefined,
       ),
-    ).toBe('Todavía no podemos conectar con Shelly Cloud.')
+    ).toBe('No se pudo leer el dispositivo en Tuya. Verificá credenciales y Device ID.')
   })
 
   it('sanitizes thrown Error messages', () => {
-    expect(
-      readActionFailureMessage(undefined, new Error('TODO(evon): ShellyConnector.authenticate')),
-    ).toBe('Todavía no podemos conectar con Shelly Cloud.')
+    expect(readActionFailureMessage(undefined, new Error('Tuya: malformed status'))).toBe(
+      'No se pudo leer el dispositivo en Tuya. Verificá credenciales y Device ID.',
+    )
   })
 })

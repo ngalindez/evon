@@ -1,10 +1,5 @@
 import { DeviceForm } from '@/components/panel/DeviceForm'
-import {
-  getActiveBuilding,
-  getMeterDevice,
-  listConnectionsForBuilding,
-  listUnitsForBuilding,
-} from '@/server/catalog'
+import { getActiveBuilding, getMeterDevice, listUnitsForBuilding } from '@/server/catalog'
 import { notFound } from 'next/navigation'
 import { updateDeviceAction } from '../../actions'
 
@@ -16,9 +11,8 @@ export default async function EditDevicePage({ params }: { params: Promise<{ id:
   const device = await getMeterDevice(id)
   if (!device) notFound()
   const buildingId = device.unit.buildingId
-  const [units, connections, activeBuilding] = await Promise.all([
+  const [units, activeBuilding] = await Promise.all([
     listUnitsForBuilding(buildingId),
-    listConnectionsForBuilding(buildingId),
     getActiveBuilding(),
   ])
 
@@ -43,12 +37,10 @@ export default async function EditDevicePage({ params }: { params: Promise<{ id:
       <DeviceForm
         initial={{
           unitId: device.unitId,
-          connectionId: device.connectionId,
           providerDeviceId: device.providerDeviceId,
           label: device.label,
         }}
         units={units}
-        connections={connections}
         action={updateDeviceAction.bind(null, id)}
         submitLabel="Guardar cambios"
         cancelHref={`/devices/${id}`}

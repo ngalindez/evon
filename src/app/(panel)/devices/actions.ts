@@ -11,7 +11,6 @@ import { readDeviceCounter } from '@/server/metering'
 
 const deviceSchema = z.object({
   unitId: z.string().min(1, 'Seleccioná una unidad'),
-  connectionId: z.string().min(1, 'Seleccioná una conexión'),
   providerDeviceId: z.string().trim().min(1, 'Device ID requerido').max(120),
   label: z
     .string()
@@ -26,7 +25,6 @@ export type DeviceActionResult = { ok: true } | { ok: false; error: string }
 function parse(formData: FormData) {
   return deviceSchema.safeParse({
     unitId: formData.get('unitId')?.toString() ?? '',
-    connectionId: formData.get('connectionId')?.toString() ?? '',
     providerDeviceId: formData.get('providerDeviceId')?.toString() ?? '',
     label: formData.get('label')?.toString() ?? '',
   })
