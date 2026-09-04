@@ -187,7 +187,7 @@
             <tr><td>Medición</td><td data-label="Implementado">Se almacenan muestras crudas del contador, se grafican series de uso y se deriva consumo diario y mensual. Tuya autentica, consulta la escala real del dispositivo y lee <code>total_forward_energy</code>.</td><td data-label="Pendiente / límite actual">Falta validar credenciales, dispositivo físico y disponibilidad de la API de Tuya. El cierre exige una secuencia completa de muestras diarias, sin huecos.</td></tr>
             <tr><td>Facturación</td><td data-label="Implementado">Las líneas se recalculan desde las muestras. Cada día usa su tarifa vigente; se guarda el detalle de precio diario y el importe final se redondea a dos decimales.</td><td data-label="Pendiente / límite actual">El modelo actual cubre solo precio por kWh. IVA, recargos, cargo fijo, margen y la fuente operativa de tarifas aún no están definidos.</td></tr>
             <tr><td>Cierre mensual</td><td data-label="Implementado">El cron de las 07:00 UTC busca un período abierto o fallido del mes anterior, reclama un edificio y ejecuta el cierre. El estado cambia a <code>failed</code> ante error.</td><td data-label="Pendiente / límite actual">Debe validarse en producción con la ventana real de muestras diarias y los límites de duración de Vercel.</td></tr>
-            <tr><td>Archivos y aviso</td><td data-label="Implementado">Se genera el CSV genérico, un PDF por unidad, se suben a Cloudflare R2 y se registra cada <code>output_file</code>. Resend envía el CSV con una clave de idempotencia.</td><td data-label="Pendiente / límite actual">Faltan credenciales reales, formato específico del software del piloto y una prueba de entrega completa de R2/Resend.</td></tr>
+            <tr><td>Archivos y aviso</td><td data-label="Implementado">Se genera el CSV genérico, un PDF por unidad, se suben a Cloudflare R2 y se registra cada <code>output_file</code>. Resend envía el CSV con una clave de idempotencia.</td><td data-label="Pendiente / límite actual">Faltan credenciales reales, layout de archivo preferido por el administrador del piloto y una prueba de entrega completa de R2/Resend.</td></tr>
             <tr><td>Panel</td><td data-label="Implementado">Permite administrar edificios, unidades, dispositivos y tarifas; muestra consumo, revisión, historial y descarga de CSV.</td><td data-label="Pendiente / límite actual">El panel usa el administrador sembrado y el edificio activo por defecto. No hay selección ni alcance real por usuario autenticado.</td></tr>
             <tr><td>Acceso</td><td data-label="Implementado">Auth.js, sesión JWT, middleware y el campo de hash de contraseña están presentes en la estructura.</td><td data-label="Pendiente / límite actual">No existe validación de credenciales ni callback de autorización. El login redirige al panel y no protege los datos por administrador.</td></tr>
           </tbody>
@@ -205,7 +205,7 @@
           <article class="gap">
             <span class="tag">Definiciones de negocio</span>
             <h3>Formato y tarifa del piloto</h3>
-            <p>Falta recibir el layout real de importación, la referencia de cada unidad y las reglas finales que determinan el importe facturable.</p>
+            <p>Falta definir el layout del archivo, la referencia de cada unidad y las reglas finales que determinan el importe facturable.</p>
           </article>
           <article class="gap">
             <span class="tag">Entorno operativo</span>
@@ -240,19 +240,19 @@
             <div class="phase">Fase 4</div>
             <div class="outcome">Preparación productiva</div>
             <div class="work">Ejecutar pruebas de punta a punta con servicios reales, resolver el lint global, instrumentar alertas y supervisar el primer cierre completo.</div>
-            <div class="gate"><b>Salida</b>Un ciclo real completado, importado por el administrador y recuperable ante una falla.</div>
+            <div class="gate"><b>Salida</b>Un ciclo real completado, trasladado a las expensas por el administrador y recuperable ante una falla.</div>
           </article>
         </div>
       </section>
 
       <section class="definition">
         <h2>Criterio de producto completo</h2>
-        <p>Un administrador autenticado configura sus edificios, Evon toma las muestras de sus medidores Tuya, calcula un importe reconstruible por unidad y entrega el CSV correcto para importar a su software de expensas.</p>
+        <p>Un administrador autenticado configura sus edificios, Evon toma las muestras de sus medidores Tuya, calcula un importe reconstruible por unidad y muestra los importes por unidad en el panel y los entrega en un archivo para que el administrador los cargue a mano en las expensas.</p>
       </section>
 
       <section>
         <h2>Fuera del camino crítico</h2>
-        <p class="section-intro">La aplicación de residentes, control remoto de carga, reservas, integración directa con SIRO y conciliación de pagos siguen fuera del MVP.</p>
+        <p class="section-intro">La aplicación de residentes, control remoto de carga, reservas, integración con cobranzas y conciliación de pagos siguen fuera del MVP.</p>
       </section>
 
       <footer>Base del informe: código en <code>main</code> al 31 de agosto de 2026. Pruebas, TypeScript y build ejecutados localmente.</footer>

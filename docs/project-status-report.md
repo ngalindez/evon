@@ -19,15 +19,15 @@ La lógica se validó localmente con **51 pruebas en 16 archivos**, TypeScript y
 - Falta validar Tuya con una cuenta, dispositivos y una secuencia real de muestras diarias del piloto.
 - La configuración de Neon, Tuya, R2, Resend y secretos de cron debe verificarse de punta a punta.
 - El acceso todavía no valida credenciales ni aplica aislamiento real por administrador.
-- La tarifa actual solo contempla precio por kWh; faltan reglas como IVA, recargos y el formato definitivo del software de expensas.
+- La tarifa actual solo contempla precio por kWh; faltan reglas como IVA y recargos.
 
 ## Hoja de ruta
 
 | Fase | Resultado | Entregable |
 | --- | --- | --- |
 | **1. Validación Tuya** | Datos reales confiables | Dispositivos y credenciales del piloto configurados, con muestras diarias continuas y contador confirmado. |
-| **2. Cierre piloto** | Primer archivo real | Tarifa y layout de importación cargados; cierre con Tuya, CSV/PDF, R2 y email verificados. |
+| **2. Cierre piloto** | Primer archivo real | Tarifa cargada; cierre con Tuya, CSV/PDF, R2 y email verificados. |
 | **3. Acceso por administrador** | Panel seguro | Login funcional y todos los datos limitados al administrador autenticado. |
-| **4. Operación productiva** | Ciclo repetible | Monitoreo, alertas y primer cierre supervisado e importado en el sistema de expensas. |
+| **4. Operación productiva** | Ciclo repetible | Monitoreo, alertas y primer cierre supervisado y trasladado a las expensas por el administrador. |
 
-**Producto completo:** un administrador autenticado configura sus edificios; Evon toma las muestras de sus medidores Tuya, calcula un cargo reconstruible por unidad y entrega el CSV correcto para importar.
+**Producto completo:** un administrador autenticado configura sus edificios; Evon toma las muestras de sus medidores Tuya, calcula un cargo reconstruible por unidad y muestra los importes por unidad en el panel y los entrega en un archivo para que el administrador los cargue a mano en las expensas.

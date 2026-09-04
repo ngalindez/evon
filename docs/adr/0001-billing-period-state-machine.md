@@ -16,7 +16,8 @@ open ──(cron day 1)─→ processing
 - **processing** — cron is reading breakers, pricing, generating lines/CSV/PDF.
 - **pending_review** — artifacts ready; the building admin must review before anything leaves Evon.
 - **approved** — admin signed off; CSV is final.
-- **exported** — admin downloaded/imported into their expensas software (Evon's job ends).
+- **exported** — admin downloaded the file or copied the amounts into the expensas statement
+  (Evon's job ends).
 - **failed** — an error occurred during `processing`; retryable back into `processing`.
 
 ## Why

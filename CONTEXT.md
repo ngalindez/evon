@@ -34,16 +34,9 @@ _Avoid_: rate, price (price is one field of a Tariff).
 The monthly common building fee each Unit pays. The statement Evon's line item joins.
 _Avoid_: fees, dues (keep the Spanish term — it is the customer's word).
 
-**Expensas software**:
-The third-party system the building admin already uses (Octopus, ConsorcioAbierto, AdminProp).
-Has no API; Evon hands it a CSV.
-
 **Export profile**:
-The CSV layout specific to one expensas software. MVP ships only the generic profile.
+The layout of the downloadable consumption CSV. MVP ships only the generic profile.
 _Avoid_: format, template.
-
-**SIRO**:
-Banco Roela collections platform the expensas software uploads to. Out of scope for Evon's MVP.
 
 **Billing period**:
 One month's billing cycle for one Building. Moves through a state machine (see ADR).

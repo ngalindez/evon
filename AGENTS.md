@@ -12,14 +12,14 @@ in the monthly expensas (building-fee) statement.
 
 Flow: one smart breaker per parking spot measures kWh -> Evon reads them from one project-wide
 Tuya cloud account -> applies the current electricity tariff -> generates a CSV the
-administrator imports into their existing expensas software. The expensas software handles
-collection (via SIRO, out of Evon's scope). The resident never uses Evon: they see the charge
-on their statement and pay as usual.
+administrator downloads or reads in the panel and enters by hand into the expensas statement.
+Collection stays with the administrator, out of Evon's scope. The resident never uses Evon: they
+see the charge on their statement and pay as usual.
 
 ## Naming convention
 
 The schema is **all English**. Argentine domain concepts that have no clean English
-equivalent are kept as named terms only in this glossary (expensas, SIRO, EDESUR/EDENOR),
+equivalent are kept as named terms only in this glossary (expensas, EDESUR/EDENOR),
 never as table or column names.
 
 ## Domain glossary
@@ -34,11 +34,8 @@ never as table or column names.
 - **Distribuidora**: the electricity utility (EDESUR / EDENOR). Defines the per-kWh tariff.
 - **Smart breaker**: a WiFi meter installed in each parking spot's panel (Tuya in the pilot). The
   source of consumption data. Table: `meter_devices`.
-- **Expensas software**: the system the administrator already uses (Octopus, ConsorcioAbierto,
-  AdminProp, etc.). Evon hands it a CSV; it has no API.
-- **Export profile**: the CSV format specific to each expensas software.
-- **SIRO**: collections platform (Banco Roela) the expensas software uploads to. Evon does
-  NOT integrate with it in the MVP.
+- **Export profile**: the layout of the downloadable consumption CSV. MVP ships only the
+  generic profile.
 
 ## MVP scope
 
@@ -53,7 +50,7 @@ In scope:
 Out of scope (roadmap):
 
 - Resident app, remote charge control, reservations, CSMS (V2).
-- Direct SIRO integration and payment reconciliation (V3).
+- Collection-platform integration and payment reconciliation (V3).
 
 ## Stack
 
@@ -144,23 +141,22 @@ Key relations and notes:
    prior month per invocation, snapshots its counters, derives daily consumption from
    `meter_samples`, applies the tariff in effect each day, and generates `billing_lines`
    (including units at $0).
-3. Generate CSV (the admin's software profile) + per-unit PDFs. State: `pending_review`.
+3. Generate CSV (generic profile) + per-unit PDFs. State: `pending_review`.
 4. Notify the admin by email with the CSV attached.
-5. The admin reviews, approves, and imports the CSV into their expensas software. From there on
-   Evon is not involved.
+5. The admin reviews, approves, and enters the amounts into the expensas statement by hand,
+   from the panel or the CSV. From there on Evon is not involved.
 
 ## TODO / open questions
 
 - [ ] **Tuya pilot validation**: confirm credentials, physical devices, counter scale and daily
       sample reliability with a real account. The implemented connector expects a cumulative
       `total_forward_energy` counter.
-- [ ] **CSV format** of the pilot's expensas software. For now: a generic profile
-      (`unit, concept, amount, detail`). Adding specific profiles means adding implementations,
-      not rewriting.
+- [ ] **CSV layout** the pilot administrator prefers. For now: a generic profile
+      (`unit, concept, amount, detail`). Other layouts are added as new profiles.
 - [ ] **Detailed tariff rules** (VAT, surcharges, fixed charge, source of the tariff tables).
       For now: `amount = kWh x price_per_kwh`, `margin = 0`, price entered manually with an
       effective date.
-- [ ] **Pilot building**: not yet identified. It unblocks the real CSV format and the tariff
+- [ ] **Pilot building**: not yet identified. It unblocks the CSV layout and the tariff
       numbers.
 
 ## Current implementation status
