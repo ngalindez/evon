@@ -7,12 +7,22 @@ import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
 import { Tag } from '@/components/ds/Tag'
 import { usePanelChrome } from '@/components/panel/PanelChromeProvider'
-import { billingCoverage, isFullBillingPeriod } from '@/lib/billing-period'
+import { argentinaClock, isFullBillingPeriod } from '@/lib/billing-period'
 import { fmtMoney, fmtNum } from '@/lib/format'
 import { type StepPhase, getPeriodPageTitle, getPeriodStepPhases } from '@/lib/period-steps'
 import type { PeriodReview } from '@/server/billing'
 import type { PeriodStatus } from '@prisma/client'
-import { Check, CheckCircle2, Cpu, Download, FunctionSquare, Undo2 } from 'lucide-react'
+import {
+  Calculator,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  Cpu,
+  Download,
+  FunctionSquare,
+  History,
+  Undo2,
+} from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
@@ -109,7 +119,10 @@ export function PeriodReviewScreen({
   )
   const pricedDays = new Set(rows.flatMap((row) => row.dailyBreakdown.map((day) => day.date))).size
   const periodMonthLabel = `${MONTH_LABELS[currentMonth.month - 1]} ${currentMonth.year}`
-  const coverage = period ? billingCoverage(period) : null
+  const coverage =
+    period && (isApproved || canApprove)
+      ? `${argentinaClock(new Date(period.periodStart)).getUTCDate()} al ${argentinaClock(new Date(new Date(period.periodEnd).getTime() - 1)).getUTCDate()} de ${MONTH_LABELS[period.month - 1].toLowerCase()} de ${period.year}`
+      : null
 
   function periodFormData(): FormData {
     const formData = new FormData()
@@ -162,31 +175,45 @@ export function PeriodReviewScreen({
         <PeriodStepBar status={periodStatus} />
       </div>
 
-      {!period && (
-        <Card padded>
-          <p style={{ margin: 0, fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
-            Todavía no hay un cálculo para este mes.
-          </p>
-        </Card>
-      )}
-      <div>
-        <Button
-          type="button"
-          loading={isCalculating}
-          disabled={isCalculating || periodStatus === 'processing'}
-          onClick={handleCalculate}
-        >
-          Calcular período
-        </Button>{' '}
-        <Link href="/periods/history">Ver cálculos anteriores</Link>
-        <p>Calcula los días completos del mes seleccionado y aprueba el resultado.</p>
-        {coverage && <p>Cobertura: {coverage}</p>}
-      </div>
-      {(calculateError || periodStatus === 'failed') && (
-        <Alert tone="danger" title="No se pudo calcular el período">
-          {calculateError ?? period?.error ?? 'El cálculo falló'}
-        </Alert>
-      )}
+      <Card className="evk-period-calculate">
+        <div className="evk-period-calculate__main">
+          <div className="evk-period-calculate__copy">
+            <h2>Consumo del mes</h2>
+            <p>
+              Calculá los días completos con las lecturas guardadas. El resultado queda aprobado y
+              listo para descargar.
+            </p>
+            {coverage && (
+              <span className="evk-period-calculate__coverage">
+                <CalendarDays size={15} aria-hidden="true" /> Calculado: {coverage}
+              </span>
+            )}
+          </div>
+          <div className="evk-period-calculate__actions">
+            <Button
+              type="button"
+              iconLeft={<Calculator size={17} aria-hidden="true" />}
+              loading={isCalculating}
+              disabled={isCalculating || periodStatus === 'processing'}
+              onClick={handleCalculate}
+            >
+              {isCalculating ? 'Calculando…' : 'Calcular período'}
+            </Button>
+            <Link href="/periods/history" className="evon-btn evon-btn--ghost evon-btn--sm">
+              <History size={15} aria-hidden="true" /> Ver cálculos anteriores
+            </Link>
+          </div>
+        </div>
+        {(calculateError || periodStatus === 'failed') && (
+          <Alert
+            tone="danger"
+            title="No se pudo calcular el período"
+            className="evk-period-calculate__error"
+          >
+            {calculateError ?? period?.error ?? 'El cálculo falló'}
+          </Alert>
+        )}
+      </Card>
       {approveError && (
         <Alert tone="danger" title="No se pudo aprobar el período">
           {approveError}

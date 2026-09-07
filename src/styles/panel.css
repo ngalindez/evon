@@ -912,6 +912,57 @@
   }
 }
 
+.evk-period-calculate {
+  overflow: hidden;
+}
+.evk-period-calculate__main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 24px;
+  padding: 24px;
+}
+.evk-period-calculate__copy {
+  flex: 1 1 300px;
+}
+.evk-period-calculate__copy h2 {
+  margin: 0 0 6px;
+  font: var(--type-h4);
+}
+.evk-period-calculate__copy p {
+  margin: 0;
+  max-width: 58ch;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.evk-period-calculate__coverage {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+.evk-period-calculate__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.evk-period-calculate .evk-period-calculate__error {
+  border-radius: 0;
+  border-top: 1px solid var(--danger-soft);
+  background: var(--red-50);
+  padding: 16px 24px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .evk-period-calculate__actions {
+    width: 100%;
+  }
+}
+
 @media (max-width: 1080px) {
   .evk-stats {
     grid-template-columns: repeat(2, 1fr);
