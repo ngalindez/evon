@@ -19,7 +19,6 @@ import {
   CheckCircle2,
   Cpu,
   Download,
-  FunctionSquare,
   History,
   Undo2,
 } from 'lucide-react'
@@ -259,13 +258,6 @@ export function PeriodReviewScreen({
             ? `${totals.withReading} de ${totals.total} unidades con lectura · estado: ${STATUS_LABEL[periodStatus ?? period.status]}`
             : `${totals.total} unidades · sin cierre todavía`
         }
-        action={
-          <span className="evk-formula">
-            <span className="evk-formula__pill" title="Suma diaria: consumo × tarifa vigente">
-              <FunctionSquare size={15} strokeWidth={1.9} /> Cómo se calcula
-            </span>
-          </span>
-        }
         footer={
           <>
             {period ? (
@@ -314,7 +306,7 @@ export function PeriodReviewScreen({
             <thead>
               <tr>
                 <th>UF</th>
-                <th>Dispositivos y contadores</th>
+                <th>Dispositivos</th>
                 <th className="num">Consumo</th>
                 <th className="num">Importe</th>
                 <th>Desglose diario</th>
@@ -332,11 +324,9 @@ export function PeriodReviewScreen({
                           {device.providerDeviceId}
                         </Tag>{' '}
                         <span className="evk-mono">
-                          {device.kwh == null ||
-                          device.counterStart == null ||
-                          device.counterEnd == null
+                          {device.kwh == null
                             ? '—'
-                            : `${fmtNum(Number.parseFloat(device.kwh))} kWh · ${fmtNum(Number.parseFloat(device.counterStart))} → ${fmtNum(Number.parseFloat(device.counterEnd))}`}
+                            : `${fmtNum(Number.parseFloat(device.kwh))} kWh`}
                         </span>
                       </div>
                     ))}
