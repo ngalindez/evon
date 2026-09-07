@@ -15,7 +15,7 @@ const db = vi.hoisted(() => ({
 
 vi.mock('@/infra/db/client', () => ({
   prisma: {
-    billingPeriod: { findUnique: db.periodFindUnique },
+    billingPeriod: { findUnique: db.periodFindUnique, findFirst: db.periodFindUnique },
     building: { findUnique: db.buildingFindUnique },
     meterDevice: { findMany: db.deviceFindMany },
     unit: { findMany: db.unitFindMany },

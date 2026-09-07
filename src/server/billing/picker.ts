@@ -38,8 +38,9 @@ export async function getActivePeriod(): Promise<{ year: number; month: number }
 export async function listPeriodsForPicker(buildingId: string): Promise<PickerPeriod[]> {
   const periods = await prisma.billingPeriod.findMany({
     where: { buildingId },
+    distinct: ['year', 'month'],
     select: { year: true, month: true, status: true },
-    orderBy: [{ year: 'desc' }, { month: 'desc' }],
+    orderBy: [{ year: 'desc' }, { month: 'desc' }, { periodEnd: 'desc' }],
   })
 
   const now = new Date()

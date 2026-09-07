@@ -2,6 +2,7 @@
 
 import { setActiveBuildingAction } from '@/server/active/actions'
 import { Building2, Check, ChevronsUpDown } from 'lucide-react'
+import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 
 type BuildingOption = {
@@ -17,6 +18,8 @@ type Props = {
 }
 
 export function BuildingPicker({ active, options }: Props) {
+  const router = useRouter()
+  const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const [pending, startTransition] = useTransition()
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -39,6 +42,7 @@ export function BuildingPicker({ active, options }: Props) {
     }
     startTransition(async () => {
       await setActiveBuildingAction(id)
+      router.replace(pathname)
       setOpen(false)
     })
   }

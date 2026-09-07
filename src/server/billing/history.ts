@@ -16,6 +16,8 @@ export type HistoryRow = {
   month: number
   status: PeriodStatus
   approvedAt: Date | null
+  periodStart: Date
+  periodEnd: Date
   lineCount: number
   totalKwh: Money
   totalImporte: Money
@@ -24,7 +26,7 @@ export type HistoryRow = {
 export async function listPeriodHistory(buildingId: string): Promise<HistoryRow[]> {
   const periods = await prisma.billingPeriod.findMany({
     where: { buildingId },
-    orderBy: [{ year: 'desc' }, { month: 'desc' }],
+    orderBy: [{ year: 'desc' }, { month: 'desc' }, { periodEnd: 'desc' }],
     include: {
       _count: { select: { billingLines: true } },
       billingLines: { select: { kwh: true, amount: true } },
@@ -44,6 +46,8 @@ export async function listPeriodHistory(buildingId: string): Promise<HistoryRow[
       month: p.month,
       status: p.status,
       approvedAt: p.approvedAt,
+      periodStart: p.periodStart,
+      periodEnd: p.periodEnd,
       lineCount: p._count.billingLines,
       totalKwh,
       totalImporte,

@@ -1,0 +1,186 @@
+import { randomUUID } from 'node:crypto'
+import { prisma } from '@/infra/db/client'
+import { billingPeriodWindow } from '@/lib/billing-period'
+import { approvePeriod } from '@/server/billing/approve'
+import { findSelectedPeriod } from '@/server/billing/selection'
+import { unapprovePeriod } from '@/server/billing/unapprove'
+import { readBuildingCounters } from '@/server/metering'
+import { buildCsvForPeriod } from '@/server/output/period-csv'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { runMonthlyCloseForBuilding } from './billing-cycle'
+
+vi.mock('@/infra/storage/r2', () => ({ putObject: vi.fn() }))
+vi.mock('@/infra/notifications/email', () => ({ sendPeriodReadyEmail: vi.fn() }))
+vi.mock('@/server/metering', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/server/metering')>()),
+  readBuildingCounters: vi.fn(),
+}))
+
+const databaseUrl = process.env.TEST_DATABASE_URL
+const enabled =
+  databaseUrl != null &&
+  process.env.DATABASE_URL === databaseUrl &&
+  new URL(databaseUrl).hostname === '127.0.0.1'
+const adminIds: string[] = []
+
+async function fixture() {
+  const admin = await prisma.buildingAdmin.create({
+    data: { name: 'Rollup test', email: `${randomUUID()}@example.test` },
+  })
+  adminIds.push(admin.id)
+  const building = await prisma.building.create({
+    data: { name: 'Rollup test', buildingAdminId: admin.id, distribuidora: `test-${admin.id}` },
+  })
+  const unit = await prisma.unit.create({ data: { buildingId: building.id, label: '1 A' } })
+  const device = await prisma.meterDevice.create({
+    data: { unitId: unit.id, providerDeviceId: randomUUID() },
+  })
+  await prisma.tariff.create({
+    data: {
+      distribuidora: building.distribuidora,
+      effectiveFrom: new Date('2026-09-01T03:00:00Z'),
+      pricePerKwh: '100',
+    },
+  })
+  await prisma.meterSample.createMany({
+    data: Array.from({ length: 31 }, (_, index) => ({
+      deviceId: device.id,
+      counterKwh: String(100 + index),
+      rawPayload: {},
+      readAt: new Date(Date.UTC(2026, 8, index + 1, 6)),
+    })),
+  })
+  return { building, unit, device }
+}
+
+afterEach(() => vi.useRealTimers())
+afterAll(async () => {
+  if (!enabled) return
+  for (const id of adminIds) {
+    await prisma.tariff.deleteMany({ where: { distribuidora: `test-${id}` } })
+    await prisma.buildingAdmin.delete({ where: { id } })
+  }
+  await prisma.$disconnect()
+})
+
+describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
+  it('does not expose internal provider errors in the stored failure or response', async () => {
+    const { building } = await fixture()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-09-15T12:00:00Z'))
+    vi.mocked(readBuildingCounters).mockRejectedValueOnce(new Error('private-provider-detail'))
+    await expect(runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')).rejects.toThrow(
+      'No se pudo completar el cierre',
+    )
+    const failed = await prisma.billingPeriod.findFirstOrThrow({
+      where: { buildingId: building.id },
+    })
+    expect(failed.status).toBe('failed')
+    expect(failed.error).not.toContain('private-provider-detail')
+  })
+  it('approves partials, preserves their downloads, and independently closes the full month', async () => {
+    const { building } = await fixture()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-09-15T12:00:00Z'))
+    const partial = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')
+    expect(partial).toMatchObject({
+      status: 'approved',
+      periodEnd: new Date('2026-09-15T03:00:00Z'),
+    })
+    expect(partial.approvedAt).not.toBeNull()
+    const csv = await buildCsvForPeriod(partial.id)
+    expect(csv.body).toContain(',1400,14 kWh')
+    expect(csv.body).toContain('2026-09-01 al 2026-09-14')
+    await expect(
+      unapprovePeriod({ buildingId: building.id, periodId: partial.id }),
+    ).rejects.toThrow('parciales')
+    expect((await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')).id).toBe(partial.id)
+    await expect(runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron')).rejects.toThrow(
+      'mes completo',
+    )
+
+    vi.setSystemTime(new Date('2026-09-20T12:00:00Z'))
+    const later = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')
+    expect(later.id).not.toBe(partial.id)
+    expect((await findSelectedPeriod(building.id, { year: 2026, month: 9 }))?.id).toBe(later.id)
+
+    vi.setSystemTime(new Date('2026-10-02T12:00:00Z'))
+    const monthly = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron')
+    expect(monthly).toMatchObject({
+      status: 'pending_review',
+      approvedAt: null,
+      periodEnd: new Date('2026-10-01T03:00:00Z'),
+    })
+    expect((await findSelectedPeriod(building.id, { year: 2026, month: 9 }))?.id).toBe(monthly.id)
+    expect((await findSelectedPeriod(building.id, { year: 2026, month: 9 }, partial.id))?.id).toBe(
+      partial.id,
+    )
+    await expect(
+      findSelectedPeriod('another-building', { year: 2026, month: 9 }, partial.id),
+    ).rejects.toThrow('no pertenece')
+    expect((await buildCsvForPeriod(monthly.id)).body).toContain(',3000,30 kWh')
+    expect(await buildCsvForPeriod(partial.id)).toEqual(csv)
+    expect((await runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron')).id).toBe(monthly.id)
+    expect(
+      (await approvePeriod({ buildingId: building.id, periodId: monthly.id })).period.status,
+    ).toBe('approved')
+    expect(
+      (await unapprovePeriod({ buildingId: building.id, periodId: monthly.id })).period.status,
+    ).toBe('pending_review')
+    await expect(
+      prisma.billingPeriod.update({
+        where: { id: partial.id },
+        data: { status: 'pending_review' },
+      }),
+    ).rejects.toMatchObject({ code: 'P2002' })
+    expect(await prisma.billingPeriod.count({ where: { buildingId: building.id } })).toBe(3)
+  })
+
+  it('claims one writer under concurrent requests and rejects duplicate date windows', async () => {
+    const { building } = await fixture()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-10-02T12:00:00Z'))
+    const results = await Promise.allSettled([
+      runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron'),
+      runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron'),
+    ])
+    expect(results.some((result) => result.status === 'fulfilled')).toBe(true)
+    const periods = await prisma.billingPeriod.findMany({ where: { buildingId: building.id } })
+    expect(periods).toHaveLength(1)
+    expect(periods[0].status).toBe('pending_review')
+    const full = billingPeriodWindow(2026, 9)
+    await expect(
+      prisma.billingPeriod.create({
+        data: {
+          buildingId: building.id,
+          year: 2026,
+          month: 9,
+          periodStart: full.from,
+          periodEnd: full.to,
+          status: 'approved',
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'P2002' })
+  })
+
+  it('fails an incomplete window and successfully retries that same record after recovery', async () => {
+    const { building, device } = await fixture()
+    const readAt = new Date('2026-09-07T06:00:00Z')
+    await prisma.meterSample.deleteMany({ where: { deviceId: device.id, readAt } })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-09-15T12:00:00Z'))
+    await expect(runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')).rejects.toThrow(
+      '2026-09-07',
+    )
+    const failed = await prisma.billingPeriod.findFirstOrThrow({
+      where: { buildingId: building.id },
+    })
+    expect(failed.status).toBe('failed')
+    expect(await prisma.billingLine.count({ where: { periodId: failed.id } })).toBe(0)
+    await prisma.meterSample.create({
+      data: { deviceId: device.id, readAt, counterKwh: '106', rawPayload: {} },
+    })
+    const recovered = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')
+    expect(recovered).toMatchObject({ id: failed.id, status: 'approved', error: null })
+  })
+})

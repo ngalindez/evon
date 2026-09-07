@@ -1,17 +1,20 @@
 'use client'
 
-import type { PeriodMutationResult } from '@/app/(panel)/periods/actions'
+import type { CalculatePeriodResult, PeriodMutationResult } from '@/app/(panel)/periods/actions'
 import { Alert } from '@/components/ds/Alert'
 import { Badge } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
 import { Tag } from '@/components/ds/Tag'
 import { usePanelChrome } from '@/components/panel/PanelChromeProvider'
+import { billingCoverage, isFullBillingPeriod } from '@/lib/billing-period'
 import { fmtMoney, fmtNum } from '@/lib/format'
 import { type StepPhase, getPeriodPageTitle, getPeriodStepPhases } from '@/lib/period-steps'
 import type { PeriodReview } from '@/server/billing'
 import type { PeriodStatus } from '@prisma/client'
 import { Check, CheckCircle2, Cpu, Download, FunctionSquare, Undo2 } from 'lucide-react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
 
 type ApproveAction = (formData: FormData) => Promise<PeriodMutationResult>
@@ -46,6 +49,7 @@ type Props = {
   approveAction: ApproveAction
   unapproveAction: UnapproveAction
   currentMonth: { year: number; month: number }
+  calculateAction: (formData: FormData) => Promise<CalculatePeriodResult>
 }
 
 function stepClass(phase: StepPhase): string {
@@ -71,7 +75,16 @@ function PeriodStepBar({ status }: { status: PeriodStatus | null }) {
   )
 }
 
-export function PeriodReviewScreen({ data, approveAction, unapproveAction, currentMonth }: Props) {
+export function PeriodReviewScreen({
+  data,
+  approveAction,
+  unapproveAction,
+  currentMonth,
+  calculateAction,
+}: Props) {
+  const router = useRouter()
+  const [isCalculating, startCalculate] = useTransition()
+  const [calculateError, setCalculateError] = useState<string | null>(null)
   const { adjustPendingPeriodCount } = usePanelChrome()
   const { building, period, rows, totals } = data
   const [periodStatus, setPeriodStatus] = useState<PeriodStatus | null>(period?.status ?? null)
@@ -84,8 +97,8 @@ export function PeriodReviewScreen({ data, approveAction, unapproveAction, curre
 
   const isApproved = periodStatus === 'approved' || periodStatus === 'exported'
   const canApprove = periodStatus === 'pending_review'
-  const canUnapprove = periodStatus === 'approved'
-  const canDownload = rows.some((row) => row.amount != null)
+  const canUnapprove = periodStatus === 'approved' && period != null && isFullBillingPeriod(period)
+  const canDownload = (isApproved || canApprove) && rows.some((row) => row.amount != null)
   const totalKwh = rows.reduce(
     (sum, row) => sum + (row.kwh == null ? 0 : Number.parseFloat(row.kwh)),
     0,
@@ -96,16 +109,25 @@ export function PeriodReviewScreen({ data, approveAction, unapproveAction, curre
   )
   const pricedDays = new Set(rows.flatMap((row) => row.dailyBreakdown.map((day) => day.date))).size
   const periodMonthLabel = `${MONTH_LABELS[currentMonth.month - 1]} ${currentMonth.year}`
-  const periodEnd = period
-    ? new Date(period.periodEnd).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })
-    : null
+  const coverage = period ? billingCoverage(period) : null
 
   function periodFormData(): FormData {
     const formData = new FormData()
     formData.set('buildingId', building.id)
     formData.set('year', String(currentMonth.year))
     formData.set('month', String(currentMonth.month))
+    if (period) formData.set('periodId', period.id)
     return formData
+  }
+
+  function handleCalculate() {
+    setCalculateError(null)
+    startCalculate(async () => {
+      const result = await calculateAction(periodFormData())
+      if (!result.ok) return setCalculateError(result.error)
+      router.push(`/periods?periodId=${encodeURIComponent(result.periodId)}`)
+      router.refresh()
+    })
   }
 
   function handleApprove() {
@@ -143,9 +165,27 @@ export function PeriodReviewScreen({ data, approveAction, unapproveAction, curre
       {!period && (
         <Card padded>
           <p style={{ margin: 0, fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
-            El cierre mensual todavía no generó este período.
+            Todavía no hay un cálculo para este mes.
           </p>
         </Card>
+      )}
+      <div>
+        <Button
+          type="button"
+          loading={isCalculating}
+          disabled={isCalculating || periodStatus === 'processing'}
+          onClick={handleCalculate}
+        >
+          Calcular período
+        </Button>{' '}
+        <Link href="/periods/history">Ver cálculos anteriores</Link>
+        <p>Calcula los días completos del mes seleccionado y aprueba el resultado.</p>
+        {coverage && <p>Cobertura: {coverage}</p>}
+      </div>
+      {(calculateError || periodStatus === 'failed') && (
+        <Alert tone="danger" title="No se pudo calcular el período">
+          {calculateError ?? period?.error ?? 'El cálculo falló'}
+        </Alert>
       )}
       {approveError && (
         <Alert tone="danger" title="No se pudo aprobar el período">
@@ -238,9 +278,7 @@ export function PeriodReviewScreen({ data, approveAction, unapproveAction, curre
                 title="Deshacer aprobación"
               />
             )}
-            <span className="evk-foot-note">
-              {periodEnd && `El período cerró el ${periodEnd}.`}
-            </span>
+            <span className="evk-foot-note">{coverage && `Cobertura: ${coverage}.`}</span>
           </>
         }
       >

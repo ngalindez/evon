@@ -1,6 +1,7 @@
 import { getEnv } from '@/infra/config/env'
 import { prisma } from '@/infra/db/client'
 import { logger } from '@/infra/observability/logger'
+import { billingPeriodWindow } from '@/lib/billing-period'
 import {
   previousBillingMonth,
   runMonthlyCloseForBuilding,
@@ -23,12 +24,13 @@ export async function GET(request: NextRequest) {
   logger.info('cron: monthly-close invoked')
 
   const target = previousBillingMonth(new Date())
+  const window = billingPeriodWindow(target.year, target.month)
   const buildings = await prisma.building.findMany({
     orderBy: { createdAt: 'asc' },
     select: {
       id: true,
       billingPeriods: {
-        where: target,
+        where: { periodStart: window.from, periodEnd: window.to },
         select: { status: true },
         take: 1,
       },
@@ -40,6 +42,6 @@ export async function GET(request: NextRequest) {
   })
   if (!building) return NextResponse.json({ ok: true, processed: 0, ...target })
 
-  await runMonthlyCloseForBuilding(building.id, target.year, target.month)
+  await runMonthlyCloseForBuilding(building.id, target.year, target.month, 'cron')
   return NextResponse.json({ ok: true, processed: 1, buildingId: building.id, ...target })
 }

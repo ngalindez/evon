@@ -4,6 +4,7 @@ import { prisma } from '@/infra/db/client'
 import { type Money, ZERO } from '@/lib/money'
 import { type DeviceRow, listDeviceRows } from '@/server/catalog'
 import { derivePeriodConsumption } from '@/server/metering'
+import { findSelectedPeriod } from './selection'
 
 export type DashboardDeviceRow = DeviceRow & {
   kwh: Money | null
@@ -30,15 +31,7 @@ export async function getDashboardSummary(
     return { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1 }
   })(),
 ): Promise<DashboardSummary> {
-  const period = await prisma.billingPeriod.findUnique({
-    where: {
-      buildingId_year_month: {
-        buildingId,
-        year: selected.year,
-        month: selected.month,
-      },
-    },
-  })
+  const period = await findSelectedPeriod(buildingId, selected)
   const rows = await listDeviceRows(buildingId, new Date())
   const [consumptions, lines] = period
     ? await Promise.all([

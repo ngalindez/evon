@@ -3,6 +3,7 @@
 import { setActivePeriodAction } from '@/server/active/actions'
 import type { PeriodStatus } from '@prisma/client'
 import { Calendar, Check, ChevronDown } from 'lucide-react'
+import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 
 type Option = {
@@ -50,6 +51,8 @@ function key(o: { year: number; month: number }) {
 }
 
 export function PeriodPicker({ active, options }: Props) {
+  const router = useRouter()
+  const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const [pending, startTransition] = useTransition()
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -73,6 +76,7 @@ export function PeriodPicker({ active, options }: Props) {
     }
     startTransition(async () => {
       await setActivePeriodAction(k)
+      router.replace(pathname)
       setOpen(false)
     })
   }
