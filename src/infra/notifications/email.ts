@@ -6,6 +6,7 @@ export interface PeriodReadyEmail {
   to: string
   buildingName: string
   periodLabel: string
+  approved: boolean
   idempotencyKey: string
   csv: {
     filename: string
@@ -22,8 +23,8 @@ export async function sendPeriodReadyEmail(input: PeriodReadyEmail): Promise<voi
     {
       from: env.EMAIL_FROM,
       to: input.to,
-      subject: `${input.buildingName}: cierre ${input.periodLabel} listo para revisar`,
-      text: `El cierre de ${input.periodLabel} está listo para revisar. Adjuntamos el CSV para el software de expensas.`,
+      subject: `${input.buildingName}: cierre ${input.periodLabel} ${input.approved ? 'aprobado' : 'listo para revisar'}`,
+      text: `El cierre de ${input.periodLabel} está ${input.approved ? 'aprobado' : 'listo para revisar'}. Adjuntamos el CSV para el software de expensas.`,
       attachments: [
         {
           filename: input.csv.filename,

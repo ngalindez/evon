@@ -1,6 +1,7 @@
 import { Badge, type BadgeTone } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
+import { billingCoverage } from '@/lib/billing-period'
 import { fmtMoney, fmtNum } from '@/lib/format'
 import { listPeriodHistory } from '@/server/billing'
 import { getActiveBuilding } from '@/server/catalog'
@@ -104,6 +105,7 @@ export default async function PeriodHistoryPage() {
                   <tr key={p.id}>
                     <td className="evk-table__uf">
                       {MONTH_LABELS[p.month - 1]} {p.year}
+                      <div className="evk-muted">{billingCoverage(p)}</div>
                     </td>
                     <td>
                       <Badge tone={STATUS_TONE[p.status]} dot>
@@ -127,7 +129,7 @@ export default async function PeriodHistoryPage() {
                         : '—'}
                     </td>
                     <td className="num">
-                      <OpenPeriodLink year={p.year} month={p.month}>
+                      <OpenPeriodLink year={p.year} month={p.month} periodId={p.id}>
                         <Button
                           type="button"
                           variant="secondary"

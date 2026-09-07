@@ -8,6 +8,27 @@ function sample(counterKwh: string, iso: string): CounterSample {
 }
 
 describe('computeDailyConsumption', () => {
+  it('requires a closing-day reading even when every consumption date has a sample', () => {
+    expect(() =>
+      computeDailyConsumption(
+        [sample('10', '2026-07-01T06:00:00Z'), sample('11', '2026-07-01T12:00:00Z')],
+        { from: new Date('2026-07-01T03:00:00Z'), to: new Date('2026-07-02T03:00:00Z') },
+      ),
+    ).toThrow('Falta la lectura de cierre del 2026-07-02')
+  })
+
+  it('stops at the first closing-day sample', () => {
+    const days = computeDailyConsumption(
+      [
+        sample('10', '2026-07-01T06:00:00Z'),
+        sample('12', '2026-07-02T06:00:00Z'),
+        sample('20', '2026-07-02T12:00:00Z'),
+      ],
+      { from: new Date('2026-07-01T03:00:00Z'), to: new Date('2026-07-02T03:00:00Z') },
+    )
+    expect(days.map((day) => day.kwh.toString())).toEqual(['2'])
+    expect(days[0].counterEnd.toString()).toBe('12')
+  })
   it('returns one counter delta for each Argentina calendar day in the period', () => {
     const days = computeDailyConsumption(
       [

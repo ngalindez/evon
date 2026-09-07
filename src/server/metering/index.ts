@@ -3,7 +3,7 @@ import type { BillingPeriod, MeterSample, Prisma } from '@prisma/client'
 import { TuyaConnector } from '@/connectors/tuya/tuya-connector'
 import { prisma } from '@/infra/db/client'
 import { logger } from '@/infra/observability/logger'
-import { argentinaClock, argentinaDateKey } from '@/lib/billing-period'
+import { BillingPeriodError, argentinaClock, argentinaDateKey } from '@/lib/billing-period'
 import { ZERO, money, roundKwh } from '@/lib/money'
 import type { ConsumptionWindow } from '@/lib/types'
 
@@ -151,14 +151,23 @@ export function computeDailyConsumption(
   const expectedDates = dateKeysInWindow(window)
   const expected = new Set(expectedDates)
   const days = new Map<string, DailyConsumption>()
+  const cutoffDate = argentinaDateKey(window.to)
+  const cutoffIndex = samples.findIndex((sample) => argentinaDateKey(sample.readAt) === cutoffDate)
+  if (cutoffIndex < 0) throw new BillingPeriodError(`Falta la lectura de cierre del ${cutoffDate}`)
+  const sampledDates = new Set(
+    samples.slice(0, cutoffIndex + 1).map((sample) => argentinaDateKey(sample.readAt)),
+  )
+  const missingDates = expectedDates.filter((date) => !sampledDates.has(date))
+  if (missingDates.length)
+    throw new BillingPeriodError(`Faltan lecturas diarias para: ${missingDates.join(', ')}`)
 
-  for (let i = 1; i < samples.length; i++) {
+  for (let i = 1; i <= cutoffIndex; i++) {
     const previous = samples[i - 1]
     const current = samples[i]
     const date = argentinaDateKey(previous.readAt)
     if (!expected.has(date)) continue
     if (current.counterKwh.lessThan(previous.counterKwh)) {
-      throw new Error(`El contador retrocedió el ${date}`)
+      throw new BillingPeriodError(`El contador retrocedió el ${date}`)
     }
     const delta = money(current.counterKwh).minus(previous.counterKwh)
     const day = days.get(date)
@@ -177,7 +186,7 @@ export function computeDailyConsumption(
 
   const missing = expectedDates.filter((date) => !days.has(date))
   if (missing.length > 0) {
-    throw new Error(`Faltan lecturas diarias para: ${missing.join(', ')}`)
+    throw new BillingPeriodError(`Faltan lecturas diarias para: ${missing.join(', ')}`)
   }
   return expectedDates.map((date) => {
     const day = days.get(date) as DailyConsumption
@@ -245,7 +254,7 @@ export async function derivePeriodConsumption(
             lt: new Date(period.periodEnd.getTime() + 24 * 60 * 60 * 1000),
           },
         },
-        orderBy: { readAt: 'asc' },
+        orderBy: [{ readAt: 'asc' }, { id: 'asc' }],
         select: { counterKwh: true, readAt: true },
       },
     },
@@ -261,7 +270,9 @@ export async function derivePeriodConsumption(
       const first = dailyBreakdown[0]
       const last = dailyBreakdown.at(-1)
       if (!first || !last) {
-        throw new Error(`No hay lecturas para el dispositivo ${device.providerDeviceId}`)
+        throw new BillingPeriodError(
+          `No hay lecturas para el dispositivo ${device.providerDeviceId}`,
+        )
       }
       consumptions.push({
         deviceId: device.id,
@@ -271,7 +282,11 @@ export async function derivePeriodConsumption(
         dailyBreakdown,
       })
     } catch (error) {
-      if (!allowIncomplete) throw error
+      if (!allowIncomplete) {
+        if (error instanceof BillingPeriodError)
+          throw new BillingPeriodError(`${device.providerDeviceId}: ${error.message}`)
+        throw error
+      }
     }
   }
   return consumptions

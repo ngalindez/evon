@@ -17,8 +17,7 @@ export function assertCanApprove(status: PeriodStatus): void {
 
 export type ApproveInput = {
   buildingId: string
-  year: number
-  month: number
+  periodId: string
 }
 
 export type ApproveResult = {
@@ -27,15 +26,15 @@ export type ApproveResult = {
 }
 
 export async function approvePeriod(input: ApproveInput): Promise<ApproveResult> {
-  const { buildingId, year, month } = input
+  const { buildingId, periodId } = input
   return prisma.$transaction(async (tx) => {
     const period = await tx.billingPeriod.findUnique({
-      where: { buildingId_year_month: { buildingId, year, month } },
+      where: { id: periodId, buildingId },
     })
     if (!period) throw new ApproveError('No hay período para aprobar')
     assertCanApprove(period.status)
     const updated = await tx.billingPeriod.update({
-      where: { id: period.id },
+      where: { id: period.id, status: period.status },
       data: { status: 'approved', approvedAt: new Date() },
     })
     return { period: updated, previousStatus: period.status }

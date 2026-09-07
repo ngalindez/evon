@@ -1,21 +1,28 @@
-import type { BillingPeriod, PeriodStatus } from '@prisma/client'
+import { type BillingPeriod, type PeriodStatus, Prisma } from '@prisma/client'
 
 import { prisma } from '@/infra/db/client'
 import { sendPeriodReadyEmail } from '@/infra/notifications/email'
 import { logger } from '@/infra/observability/logger'
-import { billingPeriodWindow } from '@/lib/billing-period'
+import {
+  BillingPeriodError,
+  argentinaClock,
+  availableBillingWindow,
+  billingPeriodWindow,
+} from '@/lib/billing-period'
+import type { ConsumptionWindow } from '@/lib/types'
 import { buildBillingLines } from '@/server/billing'
 import { readBuildingCounters } from '@/server/metering'
 import { generatePeriodArtifacts } from '@/server/output'
 
 export function previousBillingMonth(now: Date): { year: number; month: number } {
-  const previous = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))
+  const local = argentinaClock(now)
+  const previous = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() - 1, 1))
   return { year: previous.getUTCFullYear(), month: previous.getUTCMonth() + 1 }
 }
 
 export function assertCanStartMonthlyClose(status: PeriodStatus): void {
   if (status !== 'open' && status !== 'failed') {
-    throw new Error(`El período ${status} no se puede procesar`)
+    throw new BillingPeriodError(`El período ${status} no se puede procesar`)
   }
 }
 
@@ -23,30 +30,47 @@ async function claimPeriod(
   buildingId: string,
   year: number,
   month: number,
+  window: ConsumptionWindow,
 ): Promise<BillingPeriod> {
-  const existing = await prisma.billingPeriod.findUnique({
-    where: { buildingId_year_month: { buildingId, year, month } },
-  })
-  if (!existing) {
-    const window = billingPeriodWindow(year, month)
-    return prisma.billingPeriod.create({
-      data: {
+  const where = {
+    buildingId_periodStart_periodEnd: {
+      buildingId,
+      periodStart: window.from,
+      periodEnd: window.to,
+    },
+  }
+  let existing: BillingPeriod
+  try {
+    existing = await prisma.billingPeriod.upsert({
+      where,
+      update: {},
+      create: {
         buildingId,
         year,
         month,
-        status: 'processing',
+        status: 'open',
         periodStart: window.from,
         periodEnd: window.to,
       },
     })
+  } catch (error) {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002')
+      throw error
+    existing = await prisma.billingPeriod.findUniqueOrThrow({ where })
   }
 
+  if (
+    existing.status === 'approved' ||
+    existing.status === 'exported' ||
+    existing.status === 'pending_review'
+  )
+    return existing
   assertCanStartMonthlyClose(existing.status)
   const claimed = await prisma.billingPeriod.updateMany({
     where: { id: existing.id, status: existing.status },
     data: { status: 'processing', error: null },
   })
-  if (claimed.count !== 1) throw new Error('El período ya está siendo procesado')
+  if (claimed.count !== 1) throw new BillingPeriodError('El período ya está siendo procesado')
   return { ...existing, status: 'processing', error: null }
 }
 
@@ -54,40 +78,66 @@ export async function runMonthlyCloseForBuilding(
   buildingId: string,
   year: number,
   month: number,
-): Promise<void> {
+  trigger: 'admin' | 'cron',
+): Promise<BillingPeriod> {
+  const now = new Date()
+  const window = availableBillingWindow(year, month, now)
+  if (trigger === 'cron' && window.to.getTime() !== billingPeriodWindow(year, month).to.getTime()) {
+    throw new BillingPeriodError('El cierre automático requiere un mes completo')
+  }
   logger.info('billing-cycle: starting monthly close', { buildingId, year, month })
-  const period = await claimPeriod(buildingId, year, month)
+  const period = await claimPeriod(buildingId, year, month, window)
+  if (period.status !== 'processing') return period
 
   try {
-    await readBuildingCounters(buildingId)
+    if (trigger === 'cron') await readBuildingCounters(buildingId)
     await buildBillingLines(period.id)
-    const artifacts = await generatePeriodArtifacts(period.id)
-    await sendPeriodReadyEmail({
-      to: artifacts.adminEmail,
-      buildingName: artifacts.buildingName,
-      periodLabel: artifacts.periodLabel,
-      idempotencyKey: `period-ready-${period.id}`,
-      csv: {
-        filename: artifacts.csv.filename,
-        content: artifacts.csv.body,
+    if (trigger === 'cron') {
+      const artifacts = await generatePeriodArtifacts(period.id)
+      await sendPeriodReadyEmail({
+        to: artifacts.adminEmail,
+        buildingName: artifacts.buildingName,
+        periodLabel: artifacts.periodLabel,
+        approved: false,
+        idempotencyKey: `period-ready-${period.id}`,
+        csv: {
+          filename: artifacts.csv.filename,
+          content: artifacts.csv.body,
+        },
+      })
+    }
+    const completedAt = new Date()
+    const completed = await prisma.billingPeriod.update({
+      where: { id: period.id },
+      data: {
+        status: trigger === 'admin' ? 'approved' : 'pending_review',
+        processedAt: completedAt,
+        approvedAt: trigger === 'admin' ? completedAt : null,
+        error: null,
       },
     })
-    await prisma.billingPeriod.update({
-      where: { id: period.id },
-      data: { status: 'pending_review', processedAt: new Date(), error: null },
+    logger.info('billing-cycle: rollup complete', {
+      buildingId,
+      year,
+      month,
+      status: completed.status,
     })
-    logger.info('billing-cycle: monthly close ready for review', { buildingId, year, month })
+    return completed
   } catch (error) {
+    const message =
+      error instanceof BillingPeriodError
+        ? error.message
+        : 'No se pudo completar el cierre. Revisá la conexión de los dispositivos y la configuración de los servicios.'
     await prisma.billingPeriod.update({
       where: { id: period.id },
-      data: { status: 'failed', error: error instanceof Error ? error.message : String(error) },
+      data: { status: 'failed', error: message },
     })
     logger.error('billing-cycle: monthly close failed', {
       buildingId,
       year,
       month,
-      error: error instanceof Error ? error.message : String(error),
+      error: message,
     })
-    throw error
+    throw new BillingPeriodError(message)
   }
 }

@@ -1,5 +1,6 @@
 import { prisma } from '@/infra/db/client'
 import { putObject } from '@/infra/storage/r2'
+import { billingCoverage } from '@/lib/billing-period'
 import { generateUnitPdf } from './pdf'
 import { type PeriodCsvBuild, buildCsvForPeriod } from './period-csv'
 
@@ -37,7 +38,7 @@ export async function generatePeriodArtifacts(periodId: string): Promise<PeriodA
       contentType: 'text/csv; charset=utf-8',
     },
   ]
-  const periodLabel = `${String(period.month).padStart(2, '0')}/${period.year}`
+  const periodLabel = billingCoverage(period)
   for (const line of period.billingLines) {
     const key = `${prefix}/units/${line.unitId}.pdf`
     const pdf = await generateUnitPdf({

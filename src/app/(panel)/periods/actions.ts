@@ -1,15 +1,17 @@
 'use server'
 
 import type { PeriodStatus } from '@prisma/client'
+import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
+import { BillingPeriodError } from '@/lib/billing-period'
 import { pendingPeriodCountDelta } from '@/lib/pending-period-delta'
 import { ApproveError, UnapproveError, approvePeriod, unapprovePeriod } from '@/server/billing'
+import { runMonthlyCloseForBuilding } from '@/server/orchestration/billing-cycle'
 
 const approveSchema = z.object({
   buildingId: z.string().min(1),
-  year: z.coerce.number().int().min(2000).max(2100),
-  month: z.coerce.number().int().min(1).max(12),
+  periodId: z.string().min(1),
 })
 
 export type PeriodMutationResult =
@@ -19,14 +21,10 @@ export type PeriodMutationResult =
 export type ApprovePeriodResult = PeriodMutationResult
 export type UnapprovePeriodResult = PeriodMutationResult
 
-/**
- * Approve the current Building's already-priced period for (year, month).
- */
 export async function approvePeriodAction(formData: FormData): Promise<ApprovePeriodResult> {
   const parsed = approveSchema.safeParse({
     buildingId: formData.get('buildingId'),
-    year: formData.get('year'),
-    month: formData.get('month'),
+    periodId: formData.get('periodId'),
   })
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? 'Datos inválidos' }
@@ -35,8 +33,7 @@ export async function approvePeriodAction(formData: FormData): Promise<ApprovePe
   try {
     const { period, previousStatus } = await approvePeriod({
       buildingId: parsed.data.buildingId,
-      year: parsed.data.year,
-      month: parsed.data.month,
+      periodId: parsed.data.periodId,
     })
     return {
       ok: true,
@@ -51,17 +48,10 @@ export async function approvePeriodAction(formData: FormData): Promise<ApprovePe
   }
 }
 
-const periodKeySchema = z.object({
-  buildingId: z.string().min(1),
-  year: z.coerce.number().int().min(2000).max(2100),
-  month: z.coerce.number().int().min(1).max(12),
-})
-
 export async function unapprovePeriodAction(formData: FormData): Promise<UnapprovePeriodResult> {
-  const parsed = periodKeySchema.safeParse({
+  const parsed = approveSchema.safeParse({
     buildingId: formData.get('buildingId'),
-    year: formData.get('year'),
-    month: formData.get('month'),
+    periodId: formData.get('periodId'),
   })
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? 'Datos inválidos' }
@@ -79,5 +69,30 @@ export async function unapprovePeriodAction(formData: FormData): Promise<Unappro
       return { ok: false, error: err.message }
     }
     throw err
+  }
+}
+
+const calculateSchema = z.object({
+  buildingId: z.string().min(1),
+  year: z.coerce.number().int().min(2000).max(2100),
+  month: z.coerce.number().int().min(1).max(12),
+})
+
+export type CalculatePeriodResult = { ok: true; periodId: string } | { ok: false; error: string }
+
+export async function calculatePeriodAction(formData: FormData): Promise<CalculatePeriodResult> {
+  const parsed = calculateSchema.safeParse(Object.fromEntries(formData))
+  if (!parsed.success)
+    return { ok: false, error: parsed.error.issues[0]?.message ?? 'Datos inválidos' }
+  try {
+    const { buildingId, year, month } = parsed.data
+    const period = await runMonthlyCloseForBuilding(buildingId, year, month, 'admin')
+    revalidatePath('/', 'layout')
+    return { ok: true, periodId: period.id }
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof BillingPeriodError ? error.message : 'No se pudo calcular el período',
+    }
   }
 }

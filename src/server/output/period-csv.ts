@@ -1,4 +1,5 @@
 import { prisma } from '@/infra/db/client'
+import { argentinaDateKey, billingCoverage } from '@/lib/billing-period'
 import { generateCsv } from './csv'
 import type { ExportLine } from './csv-profile'
 import { genericProfile } from './generic-profile'
@@ -34,15 +35,18 @@ export async function buildCsvForPeriod(periodId: string): Promise<PeriodCsvBuil
     throw new Error('El período todavía no tiene cargos calculados')
   }
 
+  const startDate = argentinaDateKey(period.periodStart)
+  const endDate = argentinaDateKey(new Date(period.periodEnd.getTime() - 1))
   const lines: ExportLine[] = persistedLines.map((line) => ({
     unitRef: line.unit.externalRef ?? line.unit.label,
-    concept: line.concept,
     amount: line.amount.toString(),
-    detail: `${line.kwh.toString()} kWh · tarifa diaria`,
+    kwh: line.kwh.toString(),
+    startDate,
+    endDate,
   }))
 
   return {
-    filename: `expensas-${slug(period.building.name)}-${period.year}-${String(period.month).padStart(2, '0')}.csv`,
+    filename: `expensas-${slug(period.building.name)}-${billingCoverage(period).replaceAll(' ', '-')}.csv`,
     body: generateCsv(lines, genericProfile),
     rowCount: lines.length,
   }

@@ -4,6 +4,7 @@
 
 generator client {
   provider = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
 }
 
 // Prisma 7 moved connection-URL config out of schema and into prisma.config.ts.
@@ -130,7 +131,6 @@ model Tariff {
 // Monthly cycle
 // ---------------------------------------------------------------------------
 
-// Billing period: one month's cycle for one building. See ADR 0001 for the state machine.
 model BillingPeriod {
   id         String   @id @default(cuid())
   buildingId String   @map("building_id")
@@ -153,7 +153,9 @@ model BillingPeriod {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  @@unique([buildingId, year, month])
+  @@unique([buildingId, periodStart, periodEnd])
+  @@unique([buildingId, year, month], map: "billing_periods_one_pending_per_month", where: raw("status = 'pending_review'"))
+  @@index([buildingId, year, month])
   @@index([status])
   @@map("billing_periods")
 }

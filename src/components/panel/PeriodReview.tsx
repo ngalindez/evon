@@ -1,17 +1,29 @@
 'use client'
 
-import type { PeriodMutationResult } from '@/app/(panel)/periods/actions'
+import type { CalculatePeriodResult, PeriodMutationResult } from '@/app/(panel)/periods/actions'
 import { Alert } from '@/components/ds/Alert'
 import { Badge } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
 import { Tag } from '@/components/ds/Tag'
 import { usePanelChrome } from '@/components/panel/PanelChromeProvider'
+import { argentinaClock, isFullBillingPeriod } from '@/lib/billing-period'
 import { fmtMoney, fmtNum } from '@/lib/format'
 import { type StepPhase, getPeriodPageTitle, getPeriodStepPhases } from '@/lib/period-steps'
 import type { PeriodReview } from '@/server/billing'
 import type { PeriodStatus } from '@prisma/client'
-import { Check, CheckCircle2, Cpu, Download, FunctionSquare, Undo2 } from 'lucide-react'
+import {
+  Calculator,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  Cpu,
+  Download,
+  History,
+  Undo2,
+} from 'lucide-react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
 
 type ApproveAction = (formData: FormData) => Promise<PeriodMutationResult>
@@ -46,6 +58,7 @@ type Props = {
   approveAction: ApproveAction
   unapproveAction: UnapproveAction
   currentMonth: { year: number; month: number }
+  calculateAction: (formData: FormData) => Promise<CalculatePeriodResult>
 }
 
 function stepClass(phase: StepPhase): string {
@@ -71,7 +84,16 @@ function PeriodStepBar({ status }: { status: PeriodStatus | null }) {
   )
 }
 
-export function PeriodReviewScreen({ data, approveAction, unapproveAction, currentMonth }: Props) {
+export function PeriodReviewScreen({
+  data,
+  approveAction,
+  unapproveAction,
+  currentMonth,
+  calculateAction,
+}: Props) {
+  const router = useRouter()
+  const [isCalculating, startCalculate] = useTransition()
+  const [calculateError, setCalculateError] = useState<string | null>(null)
   const { adjustPendingPeriodCount } = usePanelChrome()
   const { building, period, rows, totals } = data
   const [periodStatus, setPeriodStatus] = useState<PeriodStatus | null>(period?.status ?? null)
@@ -84,8 +106,8 @@ export function PeriodReviewScreen({ data, approveAction, unapproveAction, curre
 
   const isApproved = periodStatus === 'approved' || periodStatus === 'exported'
   const canApprove = periodStatus === 'pending_review'
-  const canUnapprove = periodStatus === 'approved'
-  const canDownload = rows.some((row) => row.amount != null)
+  const canUnapprove = periodStatus === 'approved' && period != null && isFullBillingPeriod(period)
+  const canDownload = (isApproved || canApprove) && rows.some((row) => row.amount != null)
   const totalKwh = rows.reduce(
     (sum, row) => sum + (row.kwh == null ? 0 : Number.parseFloat(row.kwh)),
     0,
@@ -96,16 +118,28 @@ export function PeriodReviewScreen({ data, approveAction, unapproveAction, curre
   )
   const pricedDays = new Set(rows.flatMap((row) => row.dailyBreakdown.map((day) => day.date))).size
   const periodMonthLabel = `${MONTH_LABELS[currentMonth.month - 1]} ${currentMonth.year}`
-  const periodEnd = period
-    ? new Date(period.periodEnd).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })
-    : null
+  const coverage =
+    period && (isApproved || canApprove)
+      ? `${argentinaClock(new Date(period.periodStart)).getUTCDate()} al ${argentinaClock(new Date(new Date(period.periodEnd).getTime() - 1)).getUTCDate()} de ${MONTH_LABELS[period.month - 1].toLowerCase()} de ${period.year}`
+      : null
 
   function periodFormData(): FormData {
     const formData = new FormData()
     formData.set('buildingId', building.id)
     formData.set('year', String(currentMonth.year))
     formData.set('month', String(currentMonth.month))
+    if (period) formData.set('periodId', period.id)
     return formData
+  }
+
+  function handleCalculate() {
+    setCalculateError(null)
+    startCalculate(async () => {
+      const result = await calculateAction(periodFormData())
+      if (!result.ok) return setCalculateError(result.error)
+      router.push(`/periods?periodId=${encodeURIComponent(result.periodId)}`)
+      router.refresh()
+    })
   }
 
   function handleApprove() {
@@ -140,13 +174,45 @@ export function PeriodReviewScreen({ data, approveAction, unapproveAction, curre
         <PeriodStepBar status={periodStatus} />
       </div>
 
-      {!period && (
-        <Card padded>
-          <p style={{ margin: 0, fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
-            El cierre mensual todavía no generó este período.
-          </p>
-        </Card>
-      )}
+      <Card className="evk-period-calculate">
+        <div className="evk-period-calculate__main">
+          <div className="evk-period-calculate__copy">
+            <h2>Consumo del mes</h2>
+            <p>
+              Calculá los días completos con las lecturas guardadas. El resultado queda aprobado y
+              listo para descargar.
+            </p>
+            {coverage && (
+              <span className="evk-period-calculate__coverage">
+                <CalendarDays size={15} aria-hidden="true" /> Calculado: {coverage}
+              </span>
+            )}
+          </div>
+          <div className="evk-period-calculate__actions">
+            <Button
+              type="button"
+              iconLeft={<Calculator size={17} aria-hidden="true" />}
+              loading={isCalculating}
+              disabled={isCalculating || periodStatus === 'processing'}
+              onClick={handleCalculate}
+            >
+              {isCalculating ? 'Calculando…' : 'Calcular período'}
+            </Button>
+            <Link href="/periods/history" className="evon-btn evon-btn--ghost evon-btn--sm">
+              <History size={15} aria-hidden="true" /> Ver cálculos anteriores
+            </Link>
+          </div>
+        </div>
+        {(calculateError || periodStatus === 'failed') && (
+          <Alert
+            tone="danger"
+            title="No se pudo calcular el período"
+            className="evk-period-calculate__error"
+          >
+            {calculateError ?? period?.error ?? 'El cálculo falló'}
+          </Alert>
+        )}
+      </Card>
       {approveError && (
         <Alert tone="danger" title="No se pudo aprobar el período">
           {approveError}
@@ -192,13 +258,6 @@ export function PeriodReviewScreen({ data, approveAction, unapproveAction, curre
             ? `${totals.withReading} de ${totals.total} unidades con lectura · estado: ${STATUS_LABEL[periodStatus ?? period.status]}`
             : `${totals.total} unidades · sin cierre todavía`
         }
-        action={
-          <span className="evk-formula">
-            <span className="evk-formula__pill" title="Suma diaria: consumo × tarifa vigente">
-              <FunctionSquare size={15} strokeWidth={1.9} /> Cómo se calcula
-            </span>
-          </span>
-        }
         footer={
           <>
             {period ? (
@@ -238,9 +297,7 @@ export function PeriodReviewScreen({ data, approveAction, unapproveAction, curre
                 title="Deshacer aprobación"
               />
             )}
-            <span className="evk-foot-note">
-              {periodEnd && `El período cerró el ${periodEnd}.`}
-            </span>
+            <span className="evk-foot-note">{coverage && `Cobertura: ${coverage}.`}</span>
           </>
         }
       >
@@ -249,7 +306,7 @@ export function PeriodReviewScreen({ data, approveAction, unapproveAction, curre
             <thead>
               <tr>
                 <th>UF</th>
-                <th>Dispositivos y contadores</th>
+                <th>Dispositivos</th>
                 <th className="num">Consumo</th>
                 <th className="num">Importe</th>
                 <th>Desglose diario</th>
@@ -267,11 +324,9 @@ export function PeriodReviewScreen({ data, approveAction, unapproveAction, curre
                           {device.providerDeviceId}
                         </Tag>{' '}
                         <span className="evk-mono">
-                          {device.kwh == null ||
-                          device.counterStart == null ||
-                          device.counterEnd == null
+                          {device.kwh == null
                             ? '—'
-                            : `${fmtNum(Number.parseFloat(device.kwh))} kWh · ${fmtNum(Number.parseFloat(device.counterStart))} → ${fmtNum(Number.parseFloat(device.counterEnd))}`}
+                            : `${fmtNum(Number.parseFloat(device.kwh))} kWh`}
                         </span>
                       </div>
                     ))}

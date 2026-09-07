@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { prisma } from '@/infra/db/client'
 import type { DailyPricingRecord } from '@/lib/types'
 import { derivePeriodConsumption } from '@/server/metering'
+import { findSelectedPeriod } from './selection'
 
 const pricingBreakdownSchema = z.array(
   z.object({
@@ -39,6 +40,7 @@ export type PeriodReview = {
     status: BillingPeriod['status']
     periodStart: string
     periodEnd: string
+    error: string | null
   } | null
   rows: PeriodReviewRow[]
   totals: {
@@ -64,6 +66,7 @@ function toPlainPeriod(period: BillingPeriod): PeriodReview['period'] {
     status: period.status,
     periodStart: period.periodStart.toISOString(),
     periodEnd: period.periodEnd.toISOString(),
+    error: period.error,
   }
 }
 
@@ -73,19 +76,12 @@ export async function getPeriodReview(
     const now = new Date()
     return { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1 }
   })(),
+  periodId?: string,
 ): Promise<PeriodReview> {
   const building = await prisma.building.findUnique({ where: { id: buildingId } })
   if (!building) throw new Error(`Building ${buildingId} not found`)
 
-  const period = await prisma.billingPeriod.findUnique({
-    where: {
-      buildingId_year_month: {
-        buildingId,
-        year: selected.year,
-        month: selected.month,
-      },
-    },
-  })
+  const period = await findSelectedPeriod(buildingId, selected, periodId)
   const units = await prisma.unit.findMany({
     where: { buildingId },
     include: {

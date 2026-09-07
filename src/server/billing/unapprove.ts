@@ -1,8 +1,7 @@
 import type { BillingPeriod, PeriodStatus } from '@prisma/client'
 
 import { prisma } from '@/infra/db/client'
-
-/** Roll back approval to the existing review ledger. Exported periods stay immutable. */
+import { isFullBillingPeriod } from '@/lib/billing-period'
 
 export class UnapproveError extends Error {
   constructor(message: string) {
@@ -22,8 +21,7 @@ export function assertCanUnapprove(status: PeriodStatus): void {
 
 export type UnapproveInput = {
   buildingId: string
-  year: number
-  month: number
+  periodId: string
 }
 
 export type UnapproveResult = {
@@ -32,11 +30,11 @@ export type UnapproveResult = {
 }
 
 export async function unapprovePeriod(input: UnapproveInput): Promise<UnapproveResult> {
-  const { buildingId, year, month } = input
+  const { buildingId, periodId } = input
 
   return prisma.$transaction(async (tx) => {
     const period = await tx.billingPeriod.findUnique({
-      where: { buildingId_year_month: { buildingId, year, month } },
+      where: { id: periodId, buildingId },
     })
     if (!period) {
       throw new UnapproveError('No hay período para deshacer')
@@ -44,9 +42,11 @@ export async function unapprovePeriod(input: UnapproveInput): Promise<UnapproveR
 
     const previousStatus = period.status
     assertCanUnapprove(previousStatus)
+    if (!isFullBillingPeriod(period))
+      throw new UnapproveError('Los cierres parciales aprobados no se pueden modificar')
 
     const updated = await tx.billingPeriod.update({
-      where: { id: period.id },
+      where: { id: period.id, status: previousStatus },
       data: { status: 'pending_review', approvedAt: null },
     })
 
