@@ -2,6 +2,7 @@ import { Badge } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
 import { ClickableTableRow } from '@/components/panel/ClickableTableRow'
+import { TableScroll } from '@/components/panel/TableScroll'
 import { listBuildingsWithCounts } from '@/server/catalog'
 import { Building2, Plus } from 'lucide-react'
 import Link from 'next/link'
@@ -33,7 +34,7 @@ export default async function BuildingsPage() {
         </div>
       ) : (
         <Card subtitle={`${buildings.length} consorcios bajo administración`} title="Cartera">
-          <div className="evk-tablewrap">
+          <TableScroll label="Tabla de consorcios">
             <table className="evk-table">
               <thead>
                 <tr>
@@ -62,7 +63,7 @@ export default async function BuildingsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </Card>
       )}
     </div>

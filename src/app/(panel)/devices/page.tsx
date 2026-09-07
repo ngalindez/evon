@@ -3,6 +3,7 @@ import { Card } from '@/components/ds/Card'
 import { StatusDot } from '@/components/ds/StatusDot'
 import { Tag } from '@/components/ds/Tag'
 import { ClickableTableRow } from '@/components/panel/ClickableTableRow'
+import { TableScroll } from '@/components/panel/TableScroll'
 import { fmtNum, formatRelative } from '@/lib/format'
 import { getActiveBuilding, listDeviceRows } from '@/server/catalog'
 import { Building2, Cpu, Filter, Plus, Search } from 'lucide-react'
@@ -69,7 +70,7 @@ export default async function DevicesPage() {
             <span>Agregá el primer dispositivo para empezar a leer kWh por cochera.</span>
           </div>
         ) : (
-          <div className="evk-tablewrap">
+          <TableScroll label="Tabla de dispositivos">
             <table className="evk-table">
               <thead>
                 <tr>
@@ -105,7 +106,7 @@ export default async function DevicesPage() {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </Card>
     </div>

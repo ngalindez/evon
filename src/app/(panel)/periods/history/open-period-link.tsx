@@ -1,18 +1,18 @@
 'use client'
 
+import { Button } from '@/components/ds/Button'
 import { setActivePeriodAction } from '@/server/active/actions'
+import { ArrowRight } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import type { ReactNode } from 'react'
 import { useTransition } from 'react'
 
 type Props = {
   year: number
   month: number
   periodId: string
-  children: ReactNode
 }
 
-export function OpenPeriodLink({ year, month, periodId, children }: Props) {
+export function OpenPeriodLink({ year, month, periodId }: Props) {
   const [pending, start] = useTransition()
   const router = useRouter()
   const handle = () =>
@@ -21,18 +21,15 @@ export function OpenPeriodLink({ year, month, periodId, children }: Props) {
       router.push(`/periods?periodId=${encodeURIComponent(periodId)}`)
     })
   return (
-    <button
+    <Button
       type="button"
+      variant="secondary"
+      size="sm"
+      iconRight={<ArrowRight size={14} strokeWidth={1.9} />}
       onClick={handle}
       disabled={pending}
-      style={{
-        background: 'transparent',
-        border: 0,
-        padding: 0,
-        cursor: pending ? 'progress' : 'pointer',
-      }}
     >
-      {children}
-    </button>
+      Ver
+    </Button>
   )
 }

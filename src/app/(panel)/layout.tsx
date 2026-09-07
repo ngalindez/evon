@@ -18,7 +18,7 @@ export default async function PanelLayout({ children }: { children: ReactNode })
         <Sidebar />
         <div className="evk-main">
           <Topbar />
-          <div className="evk-scroll">{children}</div>
+          <main className="evk-scroll">{children}</main>
         </div>
       </div>
     </PanelChromeProvider>

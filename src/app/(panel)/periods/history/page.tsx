@@ -1,12 +1,13 @@
 import { Badge, type BadgeTone } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
+import { TableScroll } from '@/components/panel/TableScroll'
 import { billingCoverage } from '@/lib/billing-period'
 import { fmtMoney, fmtNum } from '@/lib/format'
 import { listPeriodHistory } from '@/server/billing'
 import { getActiveBuilding } from '@/server/catalog'
 import type { PeriodStatus } from '@prisma/client'
-import { ArrowRight, Building2, CalendarCheck2 } from 'lucide-react'
+import { Building2, CalendarCheck2 } from 'lucide-react'
 import Link from 'next/link'
 import { OpenPeriodLink } from './open-period-link'
 
@@ -87,7 +88,7 @@ export default async function PeriodHistoryPage() {
         </div>
       ) : (
         <Card title={`${rows.length} períodos`} subtitle="Ordenados por más recientes primero">
-          <div className="evk-tablewrap">
+          <TableScroll label="Tabla de períodos históricos">
             <table className="evk-table">
               <thead>
                 <tr>
@@ -97,7 +98,7 @@ export default async function PeriodHistoryPage() {
                   <th className="num">Consumo</th>
                   <th className="num">Importe</th>
                   <th>Aprobado</th>
-                  <th />
+                  <th className="num">Acción</th>
                 </tr>
               </thead>
               <tbody>
@@ -129,22 +130,13 @@ export default async function PeriodHistoryPage() {
                         : '—'}
                     </td>
                     <td className="num">
-                      <OpenPeriodLink year={p.year} month={p.month} periodId={p.id}>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          iconRight={<ArrowRight size={14} strokeWidth={1.9} />}
-                        >
-                          Ver
-                        </Button>
-                      </OpenPeriodLink>
+                      <OpenPeriodLink year={p.year} month={p.month} periodId={p.id} />
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </Card>
       )}
     </div>

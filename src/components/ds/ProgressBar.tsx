@@ -44,6 +44,7 @@ export function ProgressBar({
         aria-valuenow={value}
         aria-valuemin={0}
         aria-valuemax={max}
+        aria-label={typeof label === 'string' ? label : 'Progreso'}
       >
         <span
           className={`evon-progress__fill evon-progress__fill--${tone}`}

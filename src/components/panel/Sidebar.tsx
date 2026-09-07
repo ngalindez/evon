@@ -23,6 +23,7 @@ const ITEMS: Item[] = [
   { href: '/devices', label: 'Dispositivos', icon: PlugZap },
   { href: '/tariffs', label: 'Tarifas y margen', icon: Percent },
   { href: '/buildings', label: 'Consorcios', icon: Building2 },
+  { href: '/settings', label: 'Configuración', icon: Settings },
 ]
 
 export function Sidebar() {
@@ -61,13 +62,6 @@ export function Sidebar() {
       </nav>
 
       <div className="evk-sidebar__foot">
-        <Link
-          href="/settings"
-          className={`evk-nav__item${pathname.startsWith('/settings') ? ' is-active' : ''}`}
-        >
-          <Settings size={19} strokeWidth={1.9} />
-          <span>Configuración</span>
-        </Link>
         <div className="evk-account">
           <span className="evk-account__av">MG</span>
           <div className="evk-account__txt">

@@ -88,6 +88,7 @@ export function PeriodPicker({ active, options }: Props) {
         className="evk-period"
         onClick={() => setOpen((v) => !v)}
         disabled={pending}
+        aria-expanded={open}
       >
         <Calendar size={16} strokeWidth={1.9} />
         <span>{label(active.year, active.month)}</span>

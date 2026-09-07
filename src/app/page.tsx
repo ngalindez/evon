@@ -73,7 +73,7 @@ export default function HomePage() {
             <span className="evon-mkt__feat-ic">
               <Gauge size={20} strokeWidth={1.9} />
             </span>
-            <h4>Lectura automática</h4>
+            <h2>Lectura automática</h2>
             <p>
               Evon se conecta al proyecto Tuya y lee los kWh acumulados de cada cochera todos los
               días.
@@ -83,7 +83,7 @@ export default function HomePage() {
             <span className="evon-mkt__feat-ic">
               <FileDown size={20} strokeWidth={1.9} />
             </span>
-            <h4>CSV listo para importar</h4>
+            <h2>CSV listo para importar</h2>
             <p>
               Aplicamos la tarifa de EDESUR/EDENOR más el margen del consorcio y generamos un CSV
               compatible con Octopus, ConsorcioAbierto o AdminProp.
@@ -93,7 +93,7 @@ export default function HomePage() {
             <span className="evon-mkt__feat-ic">
               <ShieldCheck size={20} strokeWidth={1.9} />
             </span>
-            <h4>Cobranza fácil</h4>
+            <h2>Cobranza fácil</h2>
             <p>
               El cargo aparece como una línea más en la expensa. Tu software de expensas lo cobra
               por los canales habituales: MercadoPago, MODO, RapiPago, débito.

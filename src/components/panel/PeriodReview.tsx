@@ -7,6 +7,7 @@ import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
 import { Tag } from '@/components/ds/Tag'
 import { usePanelChrome } from '@/components/panel/PanelChromeProvider'
+import { TableScroll } from '@/components/panel/TableScroll'
 import { argentinaClock, isFullBillingPeriod } from '@/lib/billing-period'
 import { fmtMoney, fmtNum } from '@/lib/format'
 import { type StepPhase, getPeriodPageTitle, getPeriodStepPhases } from '@/lib/period-steps'
@@ -301,7 +302,7 @@ export function PeriodReviewScreen({
           </>
         }
       >
-        <div className="evk-tablewrap">
+        <TableScroll label="Tabla de consumos">
           <table className="evk-table">
             <thead>
               <tr>
@@ -383,7 +384,7 @@ export function PeriodReviewScreen({
               </tfoot>
             )}
           </table>
-        </div>
+        </TableScroll>
       </Card>
     </div>
   )

@@ -84,7 +84,7 @@
 .evon-badge__dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: 0;
   background: currentColor;
 }
 .evon-badge--neutral {
@@ -247,9 +247,7 @@
   transition: var(--transition-control);
 }
 .evon-card--interactive:hover {
-  box-shadow: var(--shadow-md);
   border-color: var(--border-default);
-  transform: translateY(-1px);
 }
 .evon-card--inverse {
   background: var(--surface-inverse);
@@ -531,7 +529,7 @@
 .evon-statusdot__dot {
   width: 9px;
   height: 9px;
-  border-radius: 50%;
+  border-radius: 0;
   flex: none;
   position: relative;
 }

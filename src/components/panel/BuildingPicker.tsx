@@ -1,7 +1,7 @@
 'use client'
 
 import { setActiveBuildingAction } from '@/server/active/actions'
-import { Building2, Check, ChevronsUpDown } from 'lucide-react'
+import { Building2, Check, ChevronDown } from 'lucide-react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
 
@@ -65,10 +65,11 @@ export function BuildingPicker({ active, options }: Props) {
         className="evk-consorcio"
         onClick={() => setOpen((v) => !v)}
         disabled={pending}
+        aria-expanded={open}
       >
         <Building2 size={18} strokeWidth={1.9} />
         <span>{label}</span>
-        <ChevronsUpDown size={15} strokeWidth={1.9} />
+        <ChevronDown size={15} strokeWidth={1.9} />
       </button>
       {open && (
         <ul className="evk-picker__menu">
