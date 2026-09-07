@@ -1,15 +1,9 @@
-/**
- * One row of data destined for a Building admin's expensas software, before it is laid out by
- * a specific Export profile.
- *
- * Plain English: a single per-Unit charge to export — which Unit, what concept, the amount as
- * a string (money stays exact, never a float), and an optional human-readable detail.
- */
 export interface ExportLine {
   unitRef: string
-  concept: string
   amount: string
-  detail?: string
+  kwh: string
+  startDate: string
+  endDate: string
 }
 
 /**
