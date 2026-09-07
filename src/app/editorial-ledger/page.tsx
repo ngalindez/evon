@@ -64,7 +64,13 @@ export default function EditorialLedgerPage() {
   return (
     <div className={styles.app}>
       <aside className={styles.sidebar}>
-        <div className={styles.brand}>EVON</div>
+        <div className="evk-sidebar__brand">
+          <span className="evk-sidebar__brand-lockup">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/assets/evon-mark.png" alt="" height={72} width={72} />
+            <strong>evon</strong>
+          </span>
+        </div>
 
         <nav className={styles.nav} aria-label="Navegación principal">
           {navItems.map(({ label, icon: Icon, active }) => (
