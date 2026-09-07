@@ -38,7 +38,7 @@ export function Card({
       {hasHeader && (
         <div className="evon-card__header">
           <div className="evon-card__header-text">
-            {title && <h3 className="evon-card__title">{title}</h3>}
+            {title && <h2 className="evon-card__title">{title}</h2>}
             {subtitle && <p className="evon-card__subtitle">{subtitle}</p>}
           </div>
           {action && <div className="evon-card__action">{action}</div>}

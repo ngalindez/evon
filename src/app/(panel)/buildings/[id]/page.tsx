@@ -2,6 +2,7 @@ import { Badge } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
 import { DeleteButton } from '@/components/panel/DeleteButton'
+import { TableScroll } from '@/components/panel/TableScroll'
 import { getBuilding, listUnitsForBuilding } from '@/server/catalog'
 import { ArrowLeft, MapPin, Pencil, Plus, Users } from 'lucide-react'
 import Link from 'next/link'
@@ -138,7 +139,7 @@ export default async function BuildingDetailPage({
             <span>Agregá una por cochera medida.</span>
           </div>
         ) : (
-          <div className="evk-tablewrap">
+          <TableScroll label="Tabla de unidades">
             <table className="evk-table">
               <thead>
                 <tr>
@@ -188,7 +189,7 @@ export default async function BuildingDetailPage({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         )}
       </Card>
     </div>

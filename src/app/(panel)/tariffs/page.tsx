@@ -2,6 +2,7 @@ import { Badge } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
 import { DeleteButton } from '@/components/panel/DeleteButton'
+import { TableScroll } from '@/components/panel/TableScroll'
 import { fmtMoney } from '@/lib/format'
 import { listTariffs } from '@/server/tariffs'
 import { Gauge, Pencil, Plus } from 'lucide-react'
@@ -33,7 +34,7 @@ export default async function TariffsPage() {
         </div>
       ) : (
         <Card title="Tarifas vigentes" subtitle="Se aplica la más reciente por distribuidora">
-          <div className="evk-tablewrap">
+          <TableScroll label="Tabla de tarifas">
             <table className="evk-table">
               <thead>
                 <tr>
@@ -79,7 +80,7 @@ export default async function TariffsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </Card>
       )}
     </div>

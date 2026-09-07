@@ -2,6 +2,7 @@ import { Badge } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
 import { DeleteButton } from '@/components/panel/DeleteButton'
+import { TableScroll } from '@/components/panel/TableScroll'
 import { getBuilding, listUnitsForBuilding } from '@/server/catalog'
 import { ArrowLeft, Pencil, Plus, Users } from 'lucide-react'
 import Link from 'next/link'
@@ -45,7 +46,7 @@ export default async function UnitsListPage({ params }: { params: Promise<{ id: 
           title={`${units.length} unidades`}
           subtitle="Cada unidad concentra los dispositivos y termina como una línea del CSV."
         >
-          <div className="evk-tablewrap">
+          <TableScroll label="Tabla de unidades">
             <table className="evk-table">
               <thead>
                 <tr>
@@ -89,7 +90,7 @@ export default async function UnitsListPage({ params }: { params: Promise<{ id: 
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </Card>
       )}
     </div>
