@@ -90,20 +90,22 @@ export async function runMonthlyCloseForBuilding(
   if (period.status !== 'processing') return period
 
   try {
-    await readBuildingCounters(buildingId)
+    if (trigger === 'cron') await readBuildingCounters(buildingId)
     await buildBillingLines(period.id)
-    const artifacts = await generatePeriodArtifacts(period.id)
-    await sendPeriodReadyEmail({
-      to: artifacts.adminEmail,
-      buildingName: artifacts.buildingName,
-      periodLabel: artifacts.periodLabel,
-      approved: trigger === 'admin',
-      idempotencyKey: `period-ready-${period.id}`,
-      csv: {
-        filename: artifacts.csv.filename,
-        content: artifacts.csv.body,
-      },
-    })
+    if (trigger === 'cron') {
+      const artifacts = await generatePeriodArtifacts(period.id)
+      await sendPeriodReadyEmail({
+        to: artifacts.adminEmail,
+        buildingName: artifacts.buildingName,
+        periodLabel: artifacts.periodLabel,
+        approved: false,
+        idempotencyKey: `period-ready-${period.id}`,
+        csv: {
+          filename: artifacts.csv.filename,
+          content: artifacts.csv.body,
+        },
+      })
+    }
     const completedAt = new Date()
     const completed = await prisma.billingPeriod.update({
       where: { id: period.id },

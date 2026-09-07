@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { prisma } from '@/infra/db/client'
+import { sendPeriodReadyEmail } from '@/infra/notifications/email'
+import { putObject } from '@/infra/storage/r2'
 import { billingPeriodWindow } from '@/lib/billing-period'
 import { approvePeriod } from '@/server/billing/approve'
 import { findSelectedPeriod } from '@/server/billing/selection'
 import { unapprovePeriod } from '@/server/billing/unapprove'
 import { readBuildingCounters } from '@/server/metering'
 import { buildCsvForPeriod } from '@/server/output/period-csv'
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runMonthlyCloseForBuilding } from './billing-cycle'
 
 vi.mock('@/infra/storage/r2', () => ({ putObject: vi.fn() }))
@@ -53,6 +55,7 @@ async function fixture() {
   return { building, unit, device }
 }
 
+beforeEach(() => vi.clearAllMocks())
 afterEach(() => vi.useRealTimers())
 afterAll(async () => {
   if (!enabled) return
@@ -67,9 +70,9 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
   it('does not expose internal provider errors in the stored failure or response', async () => {
     const { building } = await fixture()
     vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-09-15T12:00:00Z'))
+    vi.setSystemTime(new Date('2026-10-02T12:00:00Z'))
     vi.mocked(readBuildingCounters).mockRejectedValueOnce(new Error('private-provider-detail'))
-    await expect(runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')).rejects.toThrow(
+    await expect(runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron')).rejects.toThrow(
       'No se pudo completar el cierre',
     )
     const failed = await prisma.billingPeriod.findFirstOrThrow({
@@ -88,6 +91,10 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
       periodEnd: new Date('2026-09-15T03:00:00Z'),
     })
     expect(partial.approvedAt).not.toBeNull()
+    expect(readBuildingCounters).not.toHaveBeenCalled()
+    expect(putObject).not.toHaveBeenCalled()
+    expect(sendPeriodReadyEmail).not.toHaveBeenCalled()
+    expect(await prisma.outputFile.count({ where: { periodId: partial.id } })).toBe(0)
     const csv = await buildCsvForPeriod(partial.id)
     expect(csv.body).toContain(',1400,14 kWh')
     expect(csv.body).toContain('2026-09-01 al 2026-09-14')
@@ -106,6 +113,9 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
 
     vi.setSystemTime(new Date('2026-10-02T12:00:00Z'))
     const monthly = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron')
+    expect(readBuildingCounters).toHaveBeenCalledWith(building.id)
+    expect(putObject).toHaveBeenCalled()
+    expect(sendPeriodReadyEmail).toHaveBeenCalledTimes(1)
     expect(monthly).toMatchObject({
       status: 'pending_review',
       approvedAt: null,
