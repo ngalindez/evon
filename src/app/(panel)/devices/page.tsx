@@ -62,7 +62,7 @@ export default async function DevicesPage() {
         </div>
       </div>
 
-      <Card title="Disyuntores inteligentes" subtitle="Conectados al proyecto Tuya vía API REST">
+      <Card title="Disyuntores inteligentes">
         {rows.length === 0 ? (
           <div className="evk-empty" style={{ padding: '64px 20px' }}>
             <Cpu size={26} strokeWidth={1.9} />
