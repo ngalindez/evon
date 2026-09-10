@@ -242,7 +242,7 @@ export function PeriodReviewScreen({
             <span className="evk-runbar__v evk-mono">{fmtNum(totalKwh)} kWh</span>
           </div>
           <div>
-            <span className="evk-runbar__k">Días calculados</span>
+            <span className="evk-runbar__k">Días valorizados</span>
             <span className="evk-runbar__v evk-mono">{pricedDays || '—'}</span>
           </div>
           <div className="evk-runbar__total">

@@ -114,8 +114,8 @@ export default async function DashboardPage() {
         </Card>
         <Card padded>
           <Stat
-            label="Cálculo del importe"
-            value={period?.processedAt ? 'Por día' : '—'}
+            label="Valorización"
+            value={period?.processedAt ? 'Diaria' : '—'}
             footnote={period?.processedAt ? building.distribuidora : 'Pendiente de cierre'}
           />
         </Card>
