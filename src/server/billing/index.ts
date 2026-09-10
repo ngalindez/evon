@@ -23,10 +23,10 @@ export async function buildBillingLines(periodId: string): Promise<void> {
   const [units, consumptions, tariffs] = await Promise.all([
     prisma.unit.findMany({
       where: { buildingId: period.buildingId },
-      include: { meterDevices: { select: { id: true } } },
+      include: { meterDevices: { select: { id: true, providerDeviceId: true } } },
       orderBy: { label: 'asc' },
     }),
-    derivePeriodConsumption(period),
+    derivePeriodConsumption(period, { errorPolicy: 'omit-missing-readings' }),
     prisma.tariff.findMany({
       where: {
         distribuidora: period.building.distribuidora,
@@ -39,6 +39,7 @@ export async function buildBillingLines(periodId: string): Promise<void> {
   const unitByDevice = new Map(
     units.flatMap((unit) => unit.meterDevices.map((device) => [device.id, unit.id] as const)),
   )
+  const completeDeviceIds = new Set(consumptions.map((consumption) => consumption.deviceId))
   const daysByUnit = new Map<string, Map<string, Prisma.Decimal>>()
   for (const consumption of consumptions) {
     const unitId = unitByDevice.get(consumption.deviceId)
@@ -56,6 +57,9 @@ export async function buildBillingLines(periodId: string): Promise<void> {
     pricePerKwh: money(tariff.pricePerKwh),
   }))
   const lines = units.map((unit) => {
+    const incompleteDevices = unit.meterDevices.filter(
+      (device) => !completeDeviceIds.has(device.id),
+    )
     const unitDays = daysByUnit.get(unit.id)
     const days = [...(unitDays?.entries() ?? [])]
       .sort(([a], [b]) => a.localeCompare(b))
@@ -67,6 +71,10 @@ export async function buildBillingLines(periodId: string): Promise<void> {
       kwh: priced.kwh.toString(),
       amount: priced.amount.toString(),
       pricingBreakdown: priced.breakdown as Prisma.InputJsonValue,
+      detail:
+        incompleteDevices.length > 0
+          ? `Lecturas incompletas: ${incompleteDevices.map((device) => device.providerDeviceId).join(', ')}`
+          : null,
     }
   })
 

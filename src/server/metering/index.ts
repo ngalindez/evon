@@ -124,6 +124,8 @@ const MAX_BUCKETS: Record<Granularity, number> = { day: 30, week: 12, month: 12 
 /** One cumulative-counter snapshot — the pure inputs to {@link computeUsageSeries}. */
 export type CounterSample = { counterKwh: Prisma.Decimal; readAt: Date }
 
+class MissingMeterReadingsError extends BillingPeriodError {}
+
 export type DailyConsumption = {
   date: string
   kwh: Prisma.Decimal
@@ -153,13 +155,14 @@ export function computeDailyConsumption(
   const days = new Map<string, DailyConsumption>()
   const cutoffDate = argentinaDateKey(window.to)
   const cutoffIndex = samples.findIndex((sample) => argentinaDateKey(sample.readAt) === cutoffDate)
-  if (cutoffIndex < 0) throw new BillingPeriodError(`Falta la lectura de cierre del ${cutoffDate}`)
+  if (cutoffIndex < 0)
+    throw new MissingMeterReadingsError(`Falta la lectura de cierre del ${cutoffDate}`)
   const sampledDates = new Set(
     samples.slice(0, cutoffIndex + 1).map((sample) => argentinaDateKey(sample.readAt)),
   )
   const missingDates = expectedDates.filter((date) => !sampledDates.has(date))
   if (missingDates.length)
-    throw new BillingPeriodError(`Faltan lecturas diarias para: ${missingDates.join(', ')}`)
+    throw new MissingMeterReadingsError(`Faltan lecturas diarias para: ${missingDates.join(', ')}`)
 
   for (let i = 1; i <= cutoffIndex; i++) {
     const previous = samples[i - 1]
@@ -186,7 +189,7 @@ export function computeDailyConsumption(
 
   const missing = expectedDates.filter((date) => !days.has(date))
   if (missing.length > 0) {
-    throw new BillingPeriodError(`Faltan lecturas diarias para: ${missing.join(', ')}`)
+    throw new MissingMeterReadingsError(`Faltan lecturas diarias para: ${missing.join(', ')}`)
   }
   return expectedDates.map((date) => {
     const day = days.get(date) as DailyConsumption
@@ -238,9 +241,11 @@ export type PeriodDeviceConsumption = {
   dailyBreakdown: DailyConsumption[]
 }
 
+type ConsumptionErrorPolicy = 'throw' | 'omit-missing-readings' | 'omit-billing-errors'
+
 export async function derivePeriodConsumption(
   period: Pick<BillingPeriod, 'buildingId' | 'periodStart' | 'periodEnd'>,
-  { allowIncomplete = false }: { allowIncomplete?: boolean } = {},
+  { errorPolicy = 'throw' }: { errorPolicy?: ConsumptionErrorPolicy } = {},
 ): Promise<PeriodDeviceConsumption[]> {
   const devices = await prisma.meterDevice.findMany({
     where: { unit: { buildingId: period.buildingId } },
@@ -270,7 +275,7 @@ export async function derivePeriodConsumption(
       const first = dailyBreakdown[0]
       const last = dailyBreakdown.at(-1)
       if (!first || !last) {
-        throw new BillingPeriodError(
+        throw new MissingMeterReadingsError(
           `No hay lecturas para el dispositivo ${device.providerDeviceId}`,
         )
       }
@@ -282,11 +287,14 @@ export async function derivePeriodConsumption(
         dailyBreakdown,
       })
     } catch (error) {
-      if (!allowIncomplete) {
-        if (error instanceof BillingPeriodError)
-          throw new BillingPeriodError(`${device.providerDeviceId}: ${error.message}`)
-        throw error
-      }
+      if (
+        (errorPolicy === 'omit-billing-errors' && error instanceof BillingPeriodError) ||
+        (errorPolicy === 'omit-missing-readings' && error instanceof MissingMeterReadingsError)
+      )
+        continue
+      if (error instanceof BillingPeriodError)
+        throw new BillingPeriodError(`${device.providerDeviceId}: ${error.message}`)
+      throw error
     }
   }
   return consumptions

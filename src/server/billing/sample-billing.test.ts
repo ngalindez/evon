@@ -29,6 +29,7 @@ vi.mock('@/infra/db/client', () => ({
   },
 }))
 
+import { derivePeriodConsumption } from '../metering'
 import { buildBillingLines } from './index'
 import { getPeriodReview } from './review'
 import { getDashboardSummary } from './summary'
@@ -82,6 +83,57 @@ describe('sample-derived billing', () => {
     })
   })
 
+  it('writes a zero line for a device with missing readings instead of failing the rollup', async () => {
+    db.unitFindMany.mockResolvedValue([
+      {
+        id: 'unit-1',
+        label: '1 A',
+        meterDevices: [{ id: 'device-1', providerDeviceId: 'tuya-1' }],
+      },
+      {
+        id: 'unit-2',
+        label: '2 A',
+        meterDevices: [{ id: 'device-2', providerDeviceId: 'tuya-2' }],
+      },
+    ])
+    db.deviceFindMany.mockResolvedValue(devices)
+    db.tariffFindMany.mockResolvedValue([
+      { id: 'tariff-1', effectiveFrom: period.periodStart, pricePerKwh: money('100') },
+    ])
+
+    await buildBillingLines(period.id)
+
+    expect(db.lineCreateMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({ unitId: 'unit-1', kwh: '5', amount: '500', detail: null }),
+        expect.objectContaining({
+          unitId: 'unit-2',
+          kwh: '0',
+          amount: '0',
+          detail: 'Lecturas incompletas: tuya-2',
+        }),
+      ],
+    })
+  })
+
+  it('does not suppress counter regressions as incomplete readings', async () => {
+    db.deviceFindMany.mockResolvedValue([
+      {
+        id: 'device-1',
+        providerDeviceId: 'tuya-1',
+        samples: [
+          { counterKwh: money('10'), readAt: new Date('2026-07-01T06:00:00Z') },
+          { counterKwh: money('2'), readAt: new Date('2026-07-02T06:00:00Z') },
+          { counterKwh: money('3'), readAt: new Date('2026-07-03T06:00:00Z') },
+        ],
+      },
+    ])
+
+    await expect(
+      derivePeriodConsumption(period, { errorPolicy: 'omit-missing-readings' }),
+    ).rejects.toThrow('tuya-1: El contador retrocedió el 2026-07-01')
+  })
+
   it('uses the same derivation for dashboard and review, omitting incomplete devices', async () => {
     db.deviceFindMany
       .mockResolvedValueOnce(
@@ -110,7 +162,14 @@ describe('sample-derived billing', () => {
         id: 'unit-1',
         label: '1 A',
         meterDevices: devices.map(({ id, providerDeviceId }) => ({ id, providerDeviceId })),
-        billingLines: [{ kwh: money('5'), amount: money('500'), pricingBreakdown: [] }],
+        billingLines: [
+          {
+            kwh: money('5'),
+            amount: money('500'),
+            pricingBreakdown: [],
+            detail: 'Lecturas incompletas: tuya-2',
+          },
+        ],
       },
     ])
     db.deviceFindMany.mockResolvedValue(devices)
@@ -132,6 +191,7 @@ describe('sample-derived billing', () => {
         counterEnd: null,
       },
     ])
+    expect(review.rows[0].warning).toBe('Lecturas incompletas: tuya-2')
   })
 
   it('returns an unclosed review when the selected period does not exist', async () => {

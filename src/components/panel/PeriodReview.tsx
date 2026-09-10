@@ -118,6 +118,7 @@ export function PeriodReviewScreen({
     0,
   )
   const pricedDays = new Set(rows.flatMap((row) => row.dailyBreakdown.map((day) => day.date))).size
+  const incompleteRowCount = rows.filter((row) => row.warning != null).length
   const periodMonthLabel = `${MONTH_LABELS[currentMonth.month - 1]} ${currentMonth.year}`
   const coverage =
     period && (isApproved || canApprove)
@@ -214,6 +215,13 @@ export function PeriodReviewScreen({
           </Alert>
         )}
       </Card>
+      {(isApproved || canApprove) && incompleteRowCount > 0 && (
+        <Alert tone="warning" title="Período calculado con lecturas faltantes">
+          {incompleteRowCount === 1
+            ? 'Una unidad tiene dispositivos excluidos del total.'
+            : `${incompleteRowCount} unidades tienen dispositivos excluidos del total.`}
+        </Alert>
+      )}
       {approveError && (
         <Alert tone="danger" title="No se pudo aprobar el período">
           {approveError}
@@ -316,7 +324,10 @@ export function PeriodReviewScreen({
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.unitId} className={row.kwh == null ? 'is-missing' : ''}>
+                <tr
+                  key={row.unitId}
+                  className={row.warning != null || row.kwh == null ? 'is-missing' : ''}
+                >
                   <td className="evk-table__uf">{row.uf}</td>
                   <td>
                     {row.devices.map((device) => (
@@ -353,7 +364,11 @@ export function PeriodReviewScreen({
                     )}
                   </td>
                   <td>
-                    {row.kwh == null ? (
+                    {row.warning != null ? (
+                      <Badge tone="warning" dot title={row.warning}>
+                        Lecturas incompletas
+                      </Badge>
+                    ) : row.kwh == null ? (
                       <Badge tone="danger" dot>
                         Sin lectura
                       </Badge>
