@@ -317,6 +317,9 @@
   gap: 0;
   border-block: 1px solid var(--border-default);
 }
+.evk-stats--three {
+  grid-template-columns: repeat(3, 1fr);
+}
 .evk-stats > .evon-card {
   border: 0;
   background: transparent;

@@ -2,26 +2,14 @@ import { Badge } from '@/components/ds/Badge'
 import { Card } from '@/components/ds/Card'
 import { ReseedButton } from '@/components/panel/ReseedButton'
 import { prisma } from '@/infra/db/client'
-import { Database, Lock, Settings as SettingsIcon, User } from 'lucide-react'
+import { Settings as SettingsIcon, User } from 'lucide-react'
 import { reseedDemoAction } from './actions'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Configuración · Evon' }
 
 export default async function SettingsPage() {
-  const [admin, counts, periodCount] = await Promise.all([
-    prisma.buildingAdmin.findFirst({ orderBy: { createdAt: 'asc' } }),
-    prisma.$transaction([
-      prisma.building.count(),
-      prisma.unit.count(),
-      prisma.meterDevice.count(),
-      prisma.tariff.count(),
-    ]),
-    prisma.billingPeriod.count(),
-  ])
-  const [buildings, units, devices, tariffs] = counts
-
-  const cronConfigured = !!process.env.CRON_SECRET
+  const admin = await prisma.buildingAdmin.findFirst({ orderBy: { createdAt: 'asc' } })
 
   return (
     <div className="evk-page">
@@ -75,59 +63,6 @@ export default async function SettingsPage() {
         </Card>
 
         <Card
-          title="Estado del piloto"
-          subtitle="Conteo de objetos en la base local"
-          action={<Database size={18} strokeWidth={1.9} />}
-        >
-          <ul
-            style={{
-              listStyle: 'none',
-              padding: 0,
-              margin: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-            }}
-          >
-            <CountRow label="Consorcios" value={buildings} />
-            <CountRow label="Unidades funcionales" value={units} />
-            <CountRow label="Disyuntores" value={devices} />
-            <CountRow label="Tarifas" value={tariffs} />
-            <CountRow label="Períodos" value={periodCount} />
-          </ul>
-        </Card>
-
-        <Card
-          title="Infraestructura"
-          subtitle="Variables de entorno detectadas"
-          action={<Lock size={18} strokeWidth={1.9} />}
-        >
-          <ul
-            style={{
-              listStyle: 'none',
-              padding: 0,
-              margin: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-            }}
-          >
-            <CountRow
-              label="CRON_SECRET"
-              valueNode={
-                cronConfigured ? (
-                  <Badge tone="success">Configurado</Badge>
-                ) : (
-                  <Badge tone="warning">Opcional en local</Badge>
-                )
-              }
-            />
-            <CountRow label="Base de datos" valueNode={<Badge tone="brand">Postgres</Badge>} />
-            <CountRow label="ORM" valueNode={<Badge tone="neutral">Prisma 7</Badge>} />
-          </ul>
-        </Card>
-
-        <Card
           title="Datos del piloto"
           subtitle="Restaura el estado inicial del demo"
           action={<SettingsIcon size={18} strokeWidth={1.9} />}
@@ -146,33 +81,5 @@ export default async function SettingsPage() {
         </Card>
       </div>
     </div>
-  )
-}
-
-function CountRow({
-  label,
-  value,
-  valueNode,
-}: {
-  label: string
-  value?: number
-  valueNode?: React.ReactNode
-}) {
-  return (
-    <li
-      style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        padding: '6px 0',
-        borderTop: '1px solid var(--border-subtle)',
-        fontSize: 'var(--text-sm)',
-      }}
-    >
-      <span style={{ color: 'var(--text-secondary)' }}>{label}</span>
-      <span className="evk-mono" style={{ fontWeight: 600 }}>
-        {valueNode ?? value}
-      </span>
-    </li>
   )
 }
