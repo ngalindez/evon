@@ -98,7 +98,7 @@ export default async function DashboardPage() {
         </Alert>
       )}
 
-      <div className="evk-stats">
+      <div className="evk-stats evk-stats--three">
         <Card padded>
           <Stat label="Consumo del período" value={fmtNum(totals.kwh.toNumber())} unit="kWh" />
         </Card>
@@ -110,13 +110,6 @@ export default async function DashboardPage() {
             label="Dispositivos con lectura"
             value={`${totals.read} / ${totals.total}`}
             footnote={`${totals.missing} sin lectura`}
-          />
-        </Card>
-        <Card padded>
-          <Stat
-            label="Valorización"
-            value={period?.processedAt ? 'Diaria' : '—'}
-            footnote={period?.processedAt ? building.distribuidora : 'Pendiente de cierre'}
           />
         </Card>
       </div>
