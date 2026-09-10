@@ -29,6 +29,7 @@ export type PeriodReviewRow = {
   kwh: string | null
   amount: string | null
   dailyBreakdown: DailyPricingRecord[]
+  warning: string | null
 }
 
 export type PeriodReview = {
@@ -91,7 +92,7 @@ export async function getPeriodReview(
     orderBy: { label: 'asc' },
   })
   const consumptions = period
-    ? await derivePeriodConsumption(period, { allowIncomplete: true })
+    ? await derivePeriodConsumption(period, { errorPolicy: 'omit-billing-errors' })
     : []
   const consumptionByDevice = new Map(
     consumptions.map((consumption) => [consumption.deviceId, consumption]),
@@ -115,6 +116,7 @@ export async function getPeriodReview(
       kwh: line?.kwh.toString() ?? null,
       amount: line?.amount.toString() ?? null,
       dailyBreakdown: line ? pricingBreakdownSchema.parse(line.pricingBreakdown) : [],
+      warning: line?.detail ?? null,
     }
   })
   const withReading = units.filter((unit) =>

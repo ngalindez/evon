@@ -35,7 +35,7 @@ export async function getDashboardSummary(
   const rows = await listDeviceRows(buildingId, new Date())
   const [consumptions, lines] = period
     ? await Promise.all([
-        derivePeriodConsumption(period, { allowIncomplete: true }),
+        derivePeriodConsumption(period, { errorPolicy: 'omit-billing-errors' }),
         prisma.billingLine.findMany({
           where: { periodId: period.id },
           select: { kwh: true, amount: true },

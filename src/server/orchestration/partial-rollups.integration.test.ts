@@ -67,7 +67,7 @@ afterAll(async () => {
 })
 
 describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
-  it('does not expose internal provider errors in the stored failure or response', async () => {
+  it('does not expose internal provider errors and retries the failed period', async () => {
     const { building } = await fixture()
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-10-02T12:00:00Z'))
@@ -80,6 +80,8 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
     })
     expect(failed.status).toBe('failed')
     expect(failed.error).not.toContain('private-provider-detail')
+    const recovered = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron')
+    expect(recovered).toMatchObject({ id: failed.id, status: 'pending_review', error: null })
   })
   it('approves partials, preserves their downloads, and independently closes the full month', async () => {
     const { building } = await fixture()
@@ -173,24 +175,21 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
     ).rejects.toMatchObject({ code: 'P2002' })
   })
 
-  it('fails an incomplete window and successfully retries that same record after recovery', async () => {
+  it('approves an incomplete window with a zero line and warning detail', async () => {
     const { building, device } = await fixture()
     const readAt = new Date('2026-09-07T06:00:00Z')
     await prisma.meterSample.deleteMany({ where: { deviceId: device.id, readAt } })
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-09-15T12:00:00Z'))
-    await expect(runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')).rejects.toThrow(
-      '2026-09-07',
-    )
-    const failed = await prisma.billingPeriod.findFirstOrThrow({
-      where: { buildingId: building.id },
+    const completed = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')
+    expect(completed).toMatchObject({ status: 'approved', error: null })
+    const line = await prisma.billingLine.findFirstOrThrow({ where: { periodId: completed.id } })
+    expect(line).toMatchObject({
+      detail: `Lecturas incompletas: ${device.providerDeviceId}`,
     })
-    expect(failed.status).toBe('failed')
-    expect(await prisma.billingLine.count({ where: { periodId: failed.id } })).toBe(0)
-    await prisma.meterSample.create({
-      data: { deviceId: device.id, readAt, counterKwh: '106', rawPayload: {} },
+    expect({ kwh: line.kwh.toString(), amount: line.amount.toString() }).toEqual({
+      kwh: '0',
+      amount: '0',
     })
-    const recovered = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')
-    expect(recovered).toMatchObject({ id: failed.id, status: 'approved', error: null })
   })
 })
