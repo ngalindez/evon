@@ -1,88 +1,92 @@
 import { Badge } from '@/components/ds/Badge'
-import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
-import { DeleteButton } from '@/components/panel/DeleteButton'
 import { TableScroll } from '@/components/panel/TableScroll'
-import { fmtMoney } from '@/lib/format'
+import { fmtNum } from '@/lib/format'
 import { listTariffs } from '@/server/tariffs'
-import { Gauge, Pencil, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import Link from 'next/link'
-import { deleteTariffAction } from './actions'
-
-export const dynamic = 'force-dynamic'
 
 export default async function TariffsPage() {
   const tariffs = await listTariffs()
-
+  const now = new Date()
+  const current = new Map<string, string>()
+  for (const tariff of tariffs)
+    if (tariff.effectiveFrom <= now && !current.has(tariff.distribuidora))
+      current.set(tariff.distribuidora, tariff.id)
   return (
     <div className="evk-page">
       <div className="evk-page__head">
         <div>
-          <p className="evk-eyebrow">Configuración</p>
+          <p className="evk-eyebrow">Precio de la energía</p>
           <h1 className="evk-h1">Tarifas</h1>
+          <p className="evk-lead">
+            Un precio por distribuidora, aplicado a todos sus consorcios desde la fecha indicada.
+          </p>
         </div>
-        <Link href="/tariffs/new">
-          <Button iconLeft={<Plus size={17} strokeWidth={1.9} />}>Agregar tarifa</Button>
+        <Link href="/tariffs/new" className="evon-btn evon-btn--primary evon-btn--md">
+          <Plus size={17} />
+          Agregar tarifa
         </Link>
       </div>
-
-      {tariffs.length === 0 ? (
-        <div className="evk-empty">
-          <Gauge size={26} strokeWidth={1.9} />
-          <p>Sin tarifas cargadas todavía.</p>
-          <span>Agregá una tarifa por distribuidora con su fecha de vigencia.</span>
-        </div>
-      ) : (
-        <Card title="Tarifas vigentes" subtitle="Se aplica la más reciente por distribuidora">
-          <TableScroll label="Tabla de tarifas">
+      <Card
+        title="Precios por kWh"
+        subtitle="Cada día se calcula con la tarifa vigente en esa fecha. Para un cambio de precio, agregá una nueva tarifa con su fecha de inicio."
+      >
+        {tariffs.length === 0 ? (
+          <div className="evk-empty">
+            <p>Todavía no hay tarifas.</p>
+            <span>Agregá el precio de la distribuidora para poder calcular los cargos.</span>
+            <Link href="/tariffs/new" className="evon-btn evon-btn--primary evon-btn--md">
+              Agregar primera tarifa
+            </Link>
+          </div>
+        ) : (
+          <TableScroll label="Tarifas de energía">
             <table className="evk-table">
               <thead>
                 <tr>
                   <th>Distribuidora</th>
-                  <th className="num">Precio kWh</th>
+                  <th className="num">Precio ARS / kWh</th>
                   <th>Vigente desde</th>
-                  <th />
+                  <th>Vigencia</th>
+                  <th>
+                    <span className="evk-sr-only">Acción</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {tariffs.map((t) => (
                   <tr key={t.id}>
-                    <td className="evk-table__uf">
-                      <Badge tone="brand">{t.distribuidora}</Badge>
+                    <td className="evk-table__uf">{t.distribuidora}</td>
+                    <td className="num evk-mono strong">$ {fmtNum(Number(t.pricePerKwh), 6)}</td>
+                    <td>{t.effectiveFrom.toLocaleDateString('es-AR', { timeZone: 'UTC' })}</td>
+                    <td>
+                      <Badge tone={current.get(t.distribuidora) === t.id ? 'success' : 'neutral'}>
+                        {current.get(t.distribuidora) === t.id
+                          ? 'Vigente hoy'
+                          : t.effectiveFrom > now
+                            ? 'Programada'
+                            : 'Anterior'}
+                      </Badge>
                     </td>
-                    <td className="num evk-mono strong">
-                      {fmtMoney(Number.parseFloat(t.pricePerKwh.toString()))} / kWh
-                    </td>
-                    <td className="evk-mono">
-                      {new Date(t.effectiveFrom).toLocaleDateString('es-AR', {
-                        day: '2-digit',
-                        month: '2-digit',
-                        year: 'numeric',
-                      })}
-                    </td>
-                    <td style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                      <Link href={`/tariffs/${t.id}`}>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          iconLeft={<Pencil size={14} strokeWidth={1.9} />}
-                        >
-                          Editar
-                        </Button>
+                    <td>
+                      <Link
+                        href={`/tariffs/${t.id}`}
+                        className="evon-btn evon-btn--secondary evon-btn--sm"
+                      >
+                        Editar tarifa
                       </Link>
-                      <DeleteButton
-                        action={deleteTariffAction.bind(null, t.id)}
-                        confirmText={`Eliminar tarifa ${t.distribuidora} vigente desde ${new Date(t.effectiveFrom).toLocaleDateString('es-AR')}?`}
-                      />
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </TableScroll>
-        </Card>
-      )}
+        )}
+      </Card>
+      <p className="evk-note">
+        Los importes ya calculados conservan la tarifa usada en esa liquidación.
+      </p>
     </div>
   )
 }

@@ -1,10 +1,7 @@
 'use client'
 
-import { Button } from '@/components/ds/Button'
-import { Card } from '@/components/ds/Card'
 import { Input } from '@/components/ds/Input'
-import Link from 'next/link'
-import { useState } from 'react'
+import { ActionForm, type FormAction } from './ActionForm'
 
 type Tariff = {
   id: string
@@ -15,7 +12,7 @@ type Tariff = {
 
 type Props = {
   initial?: Tariff
-  action: (formData: FormData) => Promise<unknown>
+  action: FormAction
   submitLabel: string
 }
 
@@ -29,64 +26,39 @@ function dateInputValue(d: string | Date | undefined): string {
 }
 
 export function TariffForm({ initial, action, submitLabel }: Props) {
-  const [pending, setPending] = useState(false)
-
   return (
-    <Card padded>
-      <form
-        action={async (fd) => {
-          setPending(true)
-          try {
-            await action(fd)
-          } finally {
-            setPending(false)
-          }
-        }}
-        style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
-      >
-        <div>
-          <Input
-            name="distribuidora"
-            label="Distribuidora"
-            defaultValue={initial?.distribuidora ?? ''}
-            required
-            placeholder="EDESUR o EDENOR"
-            list="distribuidoras"
-          />
-          <datalist id="distribuidoras">
-            <option value="EDESUR" />
-            <option value="EDENOR" />
-          </datalist>
-        </div>
+    <ActionForm action={action} submitLabel={submitLabel} cancelHref={'/tariffs'}>
+      <div>
         <Input
-          name="pricePerKwh"
-          label="Precio por kWh (ARS)"
-          defaultValue={initial?.pricePerKwh?.toString() ?? ''}
+          name="distribuidora"
+          label="Distribuidora"
+          defaultValue={initial?.distribuidora ?? ''}
           required
-          mono
-          placeholder="84.020000"
-          hint="Hasta 6 decimales. Aceptamos coma o punto como separador."
+          placeholder="EDESUR o EDENOR"
+          list="distribuidoras"
         />
-        <Input
-          name="effectiveFrom"
-          label="Vigente desde"
-          type="date"
-          defaultValue={dateInputValue(initial?.effectiveFrom)}
-          required
-          hint="Se aplica al período de cada lectura cuya fecha sea posterior."
-        />
-
-        <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
-          <Button type="submit" loading={pending}>
-            {submitLabel}
-          </Button>
-          <Link href="/tariffs">
-            <Button variant="ghost" type="button">
-              Cancelar
-            </Button>
-          </Link>
-        </div>
-      </form>
-    </Card>
+        <datalist id="distribuidoras">
+          <option value="EDESUR" />
+          <option value="EDENOR" />
+        </datalist>
+      </div>
+      <Input
+        name="pricePerKwh"
+        label="Precio por kWh (ARS)"
+        defaultValue={initial?.pricePerKwh?.toString() ?? ''}
+        required
+        mono
+        placeholder="84.020000"
+        hint="Hasta 6 decimales. Aceptamos coma o punto como separador."
+      />
+      <Input
+        name="effectiveFrom"
+        label="Vigente desde"
+        type="date"
+        defaultValue={dateInputValue(initial?.effectiveFrom)}
+        required
+        hint="Se aplica al consumo desde esta fecha, inclusive, hasta que entre en vigencia otra tarifa."
+      />
+    </ActionForm>
   )
 }

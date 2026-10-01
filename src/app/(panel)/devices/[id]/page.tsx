@@ -1,16 +1,14 @@
-import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
 import { StatusDot } from '@/components/ds/StatusDot'
-import { DeleteButton } from '@/components/panel/DeleteButton'
 import { ReadNowButton } from '@/components/panel/ReadNowButton'
 import { UsageGraph } from '@/components/panel/UsageGraph'
 import { fmtNum, formatRelative } from '@/lib/format'
-import { deriveStatus, getMeterDevice } from '@/server/catalog'
+import { deriveStatus, getBuilding, getMeterDevice } from '@/server/catalog'
 import { getLatestSample, getUsageSeries } from '@/server/metering'
 import { ArrowLeft, Cpu } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { deleteDeviceAction, triggerReadAction } from '../actions'
+import { triggerReadAction } from '../actions'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,16 +26,17 @@ export default async function DeviceDetailPage({ params }: { params: Promise<{ i
 
   const now = new Date()
   const status = deriveStatus(latest?.readAt ?? null, now)
-  const heading = device.label ?? device.providerDeviceId
+  const building = await getBuilding(device.unit.buildingId)
+  const heading = device.label ?? `Medidor de ${device.unit.label}`
 
   return (
     <div className="evk-page">
       <div className="evk-page__head">
         <div>
           <p className="evk-eyebrow">
-            <Link href="/devices" className="evk-back-link">
+            <Link href={`/devices?buildingId=${device.unit.buildingId}`} className="evk-back-link">
               <ArrowLeft size={12} strokeWidth={2.4} aria-hidden="true" />
-              Dispositivos
+              {building?.name} · Lecturas
             </Link>
           </p>
           <h1 className="evk-h1">{heading}</h1>
@@ -56,17 +55,9 @@ export default async function DeviceDetailPage({ params }: { params: Promise<{ i
           </p>
         </div>
         <ReadNowButton action={triggerReadAction.bind(null, id)}>
-          <Link href={`/devices/${id}/edit`}>
-            <Button type="button" variant="secondary">
-              Editar datos
-            </Button>
+          <Link className="evon-btn evon-btn--secondary evon-btn--md" href={`/devices/${id}/edit`}>
+            Editar medidor
           </Link>
-          <DeleteButton
-            action={deleteDeviceAction.bind(null, id)}
-            confirmText={`Eliminar disyuntor "${device.providerDeviceId}"? Se borran sus lecturas.`}
-            label="Eliminar"
-            size="md"
-          />
         </ReadNowButton>
       </div>
 
@@ -80,12 +71,12 @@ export default async function DeviceDetailPage({ params }: { params: Promise<{ i
             fontSize: 'var(--text-sm)',
           }}
         >
-          Todavía no hay lecturas de este disyuntor. Usá "Leer ahora" para tomar la primera
-          (verificá el Device ID y que el disyuntor esté online si falla).
+          Todavía no hay lecturas de este medidor. Usá "Leer ahora" para tomar la primera (si falla,
+          verificá su ID y conexión).
         </div>
       )}
 
-      <div className="evk-stats">
+      <div className="evk-stats evk-stats--three">
         <Card padded>
           <div className="evon-stat">
             <div className="evon-stat__label">Unidad funcional</div>
@@ -94,15 +85,15 @@ export default async function DeviceDetailPage({ params }: { params: Promise<{ i
         </Card>
         <Card padded>
           <div className="evon-stat">
-            <div className="evon-stat__label">Estado</div>
+            <div className="evon-stat__label">Lecturas</div>
             <div className="evon-stat__value">
-              <StatusDot status={status} pulse={status === 'online'} />
+              <StatusDot status={status} label={!latest ? 'Sin lecturas' : undefined} />
             </div>
           </div>
         </Card>
         <Card padded>
           <div className="evon-stat">
-            <div className="evon-stat__label">Acumulado</div>
+            <div className="evon-stat__label">Contador acumulado</div>
             <div className="evon-stat__value evon-stat__value--mono">
               {latest ? fmtNum(Number(latest.counterKwh), 3) : '—'}
               {latest && <span className="unit">kWh</span>}

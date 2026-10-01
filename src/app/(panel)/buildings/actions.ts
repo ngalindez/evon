@@ -44,9 +44,9 @@ export async function createBuildingAction(formData: FormData): Promise<Building
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? 'Datos inválidos' }
   }
-  await createBuilding(parsed.data)
+  const building = await createBuilding(parsed.data)
   revalidatePath('/buildings')
-  redirect('/buildings')
+  redirect(`/buildings/${building.id}`)
 }
 
 export async function updateBuildingAction(
@@ -60,7 +60,7 @@ export async function updateBuildingAction(
   await updateBuilding(id, parsed.data)
   revalidatePath('/buildings')
   revalidatePath(`/buildings/${id}`)
-  redirect('/buildings')
+  redirect(`/buildings/${id}`)
 }
 
 export async function deleteBuildingAction(id: string): Promise<void> {

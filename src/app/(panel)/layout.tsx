@@ -4,9 +4,6 @@ import { Topbar } from '@/components/panel/Topbar'
 import { countPeriodsPendingReview } from '@/server/billing'
 import type { ReactNode } from 'react'
 
-// Topbar queries Prisma + reads cookies on every render, so the panel can't be statically
-// prerendered. Forcing dynamic at the layout level propagates to every child route — no need to
-// add it to each page individually.
 export const dynamic = 'force-dynamic'
 
 export default async function PanelLayout({ children }: { children: ReactNode }) {
@@ -15,10 +12,15 @@ export default async function PanelLayout({ children }: { children: ReactNode })
   return (
     <PanelChromeProvider initialPendingPeriodCount={pendingPeriodCount}>
       <div className="evk-app">
+        <a className="evk-skip-link" href="#main-content">
+          Ir al contenido
+        </a>
         <Sidebar />
         <div className="evk-main">
           <Topbar />
-          <main className="evk-scroll">{children}</main>
+          <main id="main-content" tabIndex={-1} className="evk-scroll">
+            {children}
+          </main>
         </div>
       </div>
     </PanelChromeProvider>

@@ -1,6 +1,8 @@
 import { BuildingForm } from '@/components/panel/BuildingForm'
+import { DeleteButton } from '@/components/panel/DeleteButton'
 import { getBuilding } from '@/server/catalog'
 import { notFound } from 'next/navigation'
+import { deleteBuildingAction } from '../../actions'
 import { updateBuildingAction } from '../../actions'
 
 export const dynamic = 'force-dynamic'
@@ -24,6 +26,15 @@ export default async function EditBuildingPage({ params }: { params: Promise<{ i
         action={updateBuildingAction.bind(null, id)}
         submitLabel="Guardar cambios"
       />
+      <details className="evk-secondary-actions">
+        <summary>Eliminar</summary>
+        <p className="evk-note">Esta acción no se puede deshacer.</p>
+        <DeleteButton
+          action={deleteBuildingAction.bind(null, id)}
+          confirmText={`Eliminar ${building.name}? Se borran sus unidades, medidores, lecturas y liquidaciones.`}
+          label="Eliminar consorcio"
+        />
+      </details>
     </div>
   )
 }

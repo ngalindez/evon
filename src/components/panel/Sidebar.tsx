@@ -1,4 +1,5 @@
 'use client'
+
 import {
   Building2,
   CalendarCheck2,
@@ -11,19 +12,13 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { usePanelChrome } from './PanelChromeProvider'
 
-type Item = {
-  href: string
-  label: string
-  icon: typeof LayoutDashboard
-}
-
-const ITEMS: Item[] = [
-  { href: '/dashboard', label: 'Resumen', icon: LayoutDashboard },
-  { href: '/periods', label: 'Período', icon: CalendarCheck2 },
-  { href: '/devices', label: 'Dispositivos', icon: PlugZap },
-  { href: '/tariffs', label: 'Tarifas y margen', icon: Percent },
+const ITEMS = [
+  { href: '/dashboard', label: 'Inicio', icon: LayoutDashboard },
+  { href: '/periods', label: 'Liquidaciones', icon: CalendarCheck2 },
   { href: '/buildings', label: 'Consorcios', icon: Building2 },
-  { href: '/settings', label: 'Configuración', icon: Settings },
+  { href: '/devices', label: 'Lecturas', icon: PlugZap },
+  { href: '/tariffs', label: 'Tarifas', icon: Percent },
+  { href: '/settings', label: 'Cuenta', icon: Settings },
 ]
 
 export function Sidebar() {
@@ -31,44 +26,39 @@ export function Sidebar() {
   const { pendingPeriodCount } = usePanelChrome()
   return (
     <aside className="evk-sidebar">
-      <div className="evk-sidebar__brand">
+      <Link href="/dashboard" className="evk-sidebar__brand" aria-label="Evon · Inicio">
         <span className="evk-sidebar__brand-lockup">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/assets/evon-mark.png" alt="" height={72} width={72} />
           <strong>evon</strong>
         </span>
-      </div>
-
-      <nav className="evk-nav">
-        {ITEMS.map((it) => {
-          const active = pathname === it.href || pathname.startsWith(`${it.href}/`)
-          const Icon = it.icon
-          const badge =
-            it.href === '/periods' && pendingPeriodCount > 0
-              ? String(pendingPeriodCount)
-              : undefined
+      </Link>
+      <nav className="evk-nav" aria-label="Navegación principal">
+        {ITEMS.map(({ href, label, icon: Icon }) => {
+          const active = pathname === href || pathname.startsWith(`${href}/`)
           return (
             <Link
-              key={it.href}
-              href={it.href}
+              key={href}
+              href={href}
+              aria-current={active ? 'page' : undefined}
               className={`evk-nav__item${active ? ' is-active' : ''}`}
             >
-              <Icon size={19} strokeWidth={1.9} />
-              <span>{it.label}</span>
-              {badge && <span className="evk-nav__badge">{badge}</span>}
+              <Icon size={19} aria-hidden="true" />
+              <span>{label}</span>
+              {href === '/periods' && pendingPeriodCount > 0 && (
+                <span className="evk-nav__badge" aria-label={`${pendingPeriodCount} para revisar`}>
+                  {pendingPeriodCount}
+                </span>
+              )}
             </Link>
           )
         })}
       </nav>
-
       <div className="evk-sidebar__foot">
-        <div className="evk-account">
-          <span className="evk-account__av">MG</span>
-          <div className="evk-account__txt">
-            <strong>Marina Gómez</strong>
-            <span>Admin · 12 consorcios</span>
-          </div>
-        </div>
+        <p className="evk-sidebar__note">
+          La carga eléctrica,
+          <br />
+          lista para tus expensas.
+        </p>
       </div>
     </aside>
   )
