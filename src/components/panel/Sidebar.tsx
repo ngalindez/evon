@@ -39,6 +39,7 @@ export function Sidebar() {
             <Link
               key={href}
               href={href}
+              prefetch={true}
               aria-current={active ? 'page' : undefined}
               className={`evk-nav__item${active ? ' is-active' : ''}`}
             >

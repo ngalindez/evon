@@ -121,7 +121,6 @@ export default async function DevicesPage({
                       <Link href={`/devices/${d.id}`} className="evk-table-link">
                         {d.label ?? d.uf}
                       </Link>
-                      <span className="evk-cell-note evk-mono">{d.providerDeviceId}</span>
                     </td>
                     <td>
                       <StatusDot
