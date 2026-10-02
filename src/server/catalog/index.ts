@@ -2,7 +2,6 @@ import type { Building } from '@prisma/client'
 
 import type { DeviceStatus } from '@/components/ds/StatusDot'
 import { prisma } from '@/infra/db/client'
-import { ACTIVE_BUILDING_COOKIE } from '@/server/active/constants'
 
 /**
  * Catalog: configuration browsing for the admin panel.
@@ -12,8 +11,7 @@ import { ACTIVE_BUILDING_COOKIE } from '@/server/active/constants'
  * screens. Writes (create/update) come later.
  */
 
-/** All Buildings owned by one Building admin, alphabetical. */
-export function listBuildings(buildingAdminId: string): Promise<Building[]> {
+export function listBuildings(buildingAdminId?: string): Promise<Building[]> {
   return prisma.building.findMany({
     where: { buildingAdminId },
     orderBy: { name: 'asc' },
@@ -28,45 +26,15 @@ export function listUnits(buildingId: string) {
   })
 }
 
-/**
- * The Building currently visible in the admin panel.
- *
- * Plain English: reads the topbar's cookie selection (`evon.activeBuildingId`). If unset or
- * stale (id no longer exists), falls back to the oldest Building. Returns null only when the
- * database has no Buildings at all.
- *
- * TODO(evon): once auth ships, scope the lookup to the authenticated admin's buildings.
- */
-export async function getActiveBuilding(): Promise<Building | null> {
-  // Dynamic import keeps this file usable from non-request contexts (seed, tests).
-  const { cookies } = await import('next/headers')
-  let selectedId: string | undefined
-  try {
-    selectedId = (await cookies()).get(ACTIVE_BUILDING_COOKIE)?.value
-  } catch {
-    selectedId = undefined
-  }
-  if (selectedId) {
-    const selected = await prisma.building.findUnique({ where: { id: selectedId } })
-    if (selected) return selected
-  }
-  return prisma.building.findFirst({ orderBy: { createdAt: 'asc' } })
-}
-
-/** All buildings, for the topbar building switcher. Lightweight projection. */
-export function listBuildingsForPicker() {
-  return prisma.building.findMany({
-    select: { id: true, name: true, address: true, distribuidora: true },
-    orderBy: { name: 'asc' },
-  })
-}
-
 /** A MeterDevice row with its Unit and most recent counter sample. */
 export type DeviceRow = {
   /** MeterDevice id. */
   id: string
   /** Unit label (e.g. "3.º B"). */
   uf: string
+  buildingId: string
+  buildingName: string
+  label: string | null
   /** Tuya device id. */
   providerDeviceId: string
   status: DeviceStatus
@@ -91,15 +59,14 @@ export function deriveStatus(readAt: Date | null, now: Date): DeviceStatus {
   return 'offline'
 }
 
-/** All MeterDevices in a Building, decorated with Unit and latest counter sample. */
 export async function listDeviceRows(
-  buildingId: string,
+  buildingId?: string,
   now: Date = new Date(),
 ): Promise<DeviceRow[]> {
   const devices = await prisma.meterDevice.findMany({
     where: { unit: { buildingId } },
     include: {
-      unit: { select: { label: true } },
+      unit: { select: { label: true, buildingId: true, building: { select: { name: true } } } },
       samples: { orderBy: { readAt: 'desc' }, take: 1 },
     },
     orderBy: [{ unit: { label: 'asc' } }],
@@ -110,6 +77,9 @@ export async function listDeviceRows(
     return {
       id: d.id,
       uf: d.unit.label,
+      buildingId: d.unit.buildingId,
+      buildingName: d.unit.building.name,
+      label: d.label,
       providerDeviceId: d.providerDeviceId,
       status: deriveStatus(latest?.readAt ?? null, now),
       lastCounterKwh: latest ? latest.counterKwh.toString() : null,
@@ -255,7 +225,13 @@ export function deleteUnit(id: string) {
 export function listUnitsForBuilding(buildingId: string) {
   return prisma.unit.findMany({
     where: { buildingId },
-    include: { _count: { select: { meterDevices: true } } },
+    include: {
+      _count: { select: { meterDevices: true } },
+      meterDevices: {
+        select: { id: true, label: true, providerDeviceId: true },
+        orderBy: { providerDeviceId: 'asc' },
+      },
+    },
     orderBy: { label: 'asc' },
   })
 }

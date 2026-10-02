@@ -1,207 +1,257 @@
-import { Alert } from '@/components/ds/Alert'
 import { Badge } from '@/components/ds/Badge'
-import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
-import { ProgressBar } from '@/components/ds/ProgressBar'
 import { Stat } from '@/components/ds/Stat'
-import { StatusDot } from '@/components/ds/StatusDot'
-import { fmtMoney, fmtNum } from '@/lib/format'
-import { getActivePeriod, getDashboardSummary } from '@/server/billing'
-import { getActiveBuilding } from '@/server/catalog'
-import { Building2, History, Table2 } from 'lucide-react'
+import { TableScroll } from '@/components/panel/TableScroll'
+import { isFullBillingPeriod } from '@/lib/billing-period'
+import { PERIOD_STATUS, monthLabel, reviewHref } from '@/lib/panel'
+import { listPeriodHistory } from '@/server/billing/history'
+import { getPortfolio } from '@/server/billing/portfolio'
+import { previousBillingMonth } from '@/server/orchestration/billing-cycle'
+import { ArrowRight, Building2, Plus } from 'lucide-react'
 import Link from 'next/link'
 
-export const dynamic = 'force-dynamic'
-
-const MONTH_NAMES = [
-  'enero',
-  'febrero',
-  'marzo',
-  'abril',
-  'mayo',
-  'junio',
-  'julio',
-  'agosto',
-  'septiembre',
-  'octubre',
-  'noviembre',
-  'diciembre',
-]
-
 export default async function DashboardPage() {
-  // TODO(evon): once auth is wired, replace getActiveBuilding() with the admin's selected
-  // building (requireBuildingAdmin() + building switcher).
-  const building = await getActiveBuilding()
-
-  if (!building) {
-    return (
-      <div className="evk-page">
-        <div className="evk-page__head">
-          <div>
-            <p className="evk-eyebrow">Resumen</p>
-            <h1 className="evk-h1">Sin consorcios cargados</h1>
-          </div>
-        </div>
-        <div className="evk-empty">
-          <Building2 size={26} strokeWidth={1.9} />
-          <p>Agregá un consorcio para empezar.</p>
-          <span>El piloto se configura desde la sección Consorcios.</span>
-        </div>
-      </div>
-    )
-  }
-
-  const selectedPeriod = await getActivePeriod()
-  const monthLabel = MONTH_NAMES[selectedPeriod.month - 1]
-  const summary = await getDashboardSummary(building.id, selectedPeriod)
-  const { period, rows, totals } = summary
-
-  const periodEndStr = period
-    ? period.periodEnd.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })
-    : null
-
-  const periodBadge = period ? (
-    period.status === 'open' ||
-    period.status === 'processing' ||
-    period.status === 'pending_review' ? (
-      <Badge tone="warning" dot>
-        Borrador{periodEndStr ? ` · cierra el ${periodEndStr}` : ''}
-      </Badge>
-    ) : period.status === 'approved' || period.status === 'exported' ? (
-      <Badge tone="success" dot>
-        Aprobado
-      </Badge>
-    ) : (
-      <Badge tone="danger" dot>
-        Falló el cierre
-      </Badge>
-    )
-  ) : (
-    <Badge tone="neutral" dot>
-      Sin período abierto
-    </Badge>
+  const month = previousBillingMonth(new Date())
+  const [buildings, pending, failed] = await Promise.all([
+    getPortfolio(month.year, month.month),
+    listPeriodHistory({ status: 'pending_review' }),
+    listPeriodHistory({ status: 'failed' }),
+  ])
+  const overdue = buildings.reduce((sum, building) => sum + building.overdueCount, 0)
+  const missing = buildings.filter(
+    (building) => !building.hasTariff || !building.unitCount || !building.deviceCount,
   )
-
   return (
     <div className="evk-page">
       <div className="evk-page__head">
         <div>
-          <p className="evk-eyebrow">Período activo</p>
-          <h1 className="evk-h1">Resumen de {monthLabel}</h1>
-        </div>
-        {periodBadge}
-      </div>
-
-      {totals.missing > 0 && (
-        <Alert tone="warning" title={`${totals.missing} dispositivos sin lectura`}>
-          Revisá la conexión de los disyuntores antes de generar el archivo del período.
-        </Alert>
-      )}
-
-      <div className="evk-stats evk-stats--three">
-        <Card padded>
-          <Stat label="Consumo del período" value={fmtNum(totals.kwh.toNumber())} unit="kWh" />
-        </Card>
-        <Card padded>
-          <Stat label="Importe a cobrar" value={fmtMoney(totals.importe.toNumber())} mono />
-        </Card>
-        <Card padded>
-          <Stat
-            label="Dispositivos con lectura"
-            value={`${totals.read} / ${totals.total}`}
-            footnote={`${totals.missing} sin lectura`}
-          />
-        </Card>
-      </div>
-
-      <div className="evk-grid-2">
-        <Card
-          title={
-            period
-              ? `Período de ${monthLabel} ${selectedPeriod.year}`
-              : `Sin período abierto para ${monthLabel}`
-          }
-          subtitle={`${totals.total} dispositivos · tarifa vigente por día`}
-          action={
-            period && periodEndStr ? <Badge tone="brand">CSV listo al {periodEndStr}</Badge> : null
-          }
-          footer={
-            <>
-              <Link href="/periods">
-                <Button iconLeft={<Table2 size={17} strokeWidth={1.9} />}>Revisar y generar</Button>
-              </Link>
-              <Link href="/periods/history">
-                <Button variant="ghost" iconLeft={<History size={17} strokeWidth={1.9} />}>
-                  Ver períodos anteriores
-                </Button>
-              </Link>
-            </>
-          }
-        >
-          <div className="evk-progress-block">
-            <ProgressBar
-              label="Lecturas sincronizadas"
-              value={totals.read}
-              max={Math.max(totals.total, 1)}
-              showValue
-              valueText={`${totals.read} / ${totals.total}`}
-            />
-            <ProgressBar
-              label="Unidades con consumo registrado"
-              value={totals.read}
-              max={Math.max(totals.total, 1)}
-              tone="volt"
-              showValue
-            />
-          </div>
-          <p className="evk-note">
-            El día 1 del próximo mes Evon te envía el CSV por email, listo para importar como
-            concepto variable en tu software de expensas.
+          <p className="evk-eyebrow">Tu administración</p>
+          <h1 className="evk-h1">
+            Todo lo que necesita
+            <br />
+            tu atención.
+          </h1>
+          <p className="evk-lead">
+            Revisá los cargos de cada consorcio y llevá los importes a las expensas.
           </p>
-        </Card>
-
-        <Card
-          title="Actividad de dispositivos"
-          subtitle={`${totals.total} disyuntores en ${building.name}`}
-          action={
-            <Link href="/devices">
-              <Button variant="ghost" size="sm">
-                Ver todos
-              </Button>
-            </Link>
-          }
-        >
-          {rows.length === 0 ? (
-            <div className="evk-empty" style={{ padding: '40px 20px' }}>
-              <Building2 size={22} strokeWidth={1.9} />
-              <p>Sin disyuntores cargados.</p>
-              <span>Agregá el primer dispositivo desde la sección Dispositivos.</span>
-            </div>
-          ) : (
-            <ul className="evk-devlist">
-              {rows.slice(0, 5).map((d) => (
-                <li key={d.id} className="evk-devlist__row">
-                  <span className="evk-devlist__uf">{d.uf}</span>
-                  <span className="evk-mono evk-devlist__id">{d.providerDeviceId}</span>
-                  <StatusDot
-                    status={d.status}
-                    label={
-                      d.status === 'offline'
-                        ? 'Sin conexión'
-                        : d.status === 'idle'
-                          ? 'Inactivo'
-                          : 'En línea'
-                    }
-                  />
-                  <span className="evk-mono evk-devlist__kwh">
-                    {d.kwh == null ? '—' : `${fmtNum(d.kwh.toNumber())} kWh`}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+        </div>
+        <Link href="/periods/new" className="evon-btn evon-btn--primary evon-btn--md">
+          <Plus size={17} />
+          Nueva liquidación
+        </Link>
       </div>
+      {buildings.length === 0 ? (
+        <Card
+          title="Empezá con tu primer consorcio"
+          subtitle="Después agregá las unidades que reciben el cargo y sus medidores."
+        >
+          <ol className="evk-guide">
+            <li>
+              <strong>Cargá el consorcio</strong>
+              <span>Nombre, dirección y distribuidora.</span>
+            </li>
+            <li>
+              <strong>Agregá unidades y medidores</strong>
+              <span>Vinculá cada consumo con la unidad que lo paga.</span>
+            </li>
+            <li>
+              <strong>Definí la tarifa</strong>
+              <span>Evon calcula los importes para tus expensas.</span>
+            </li>
+          </ol>
+          <Link href="/buildings/new" className="evon-btn evon-btn--primary evon-btn--md">
+            <Building2 size={17} />
+            Agregar primer consorcio
+          </Link>
+        </Card>
+      ) : (
+        <>
+          <div className="evk-stats evk-stats--three">
+            <Link href="/periods?status=pending_review" className="evk-stat-link">
+              <Card padded>
+                <Stat
+                  label="Liquidaciones para revisar"
+                  value={pending.length}
+                  footnote="Ver pendientes de todos los meses →"
+                />
+              </Card>
+            </Link>
+            <Link href="/devices?attention=1" className="evk-stat-link">
+              <Card padded>
+                <Stat
+                  label="Medidores sin lectura reciente"
+                  value={overdue}
+                  footnote="Sin lectura en las últimas 24 h →"
+                />
+              </Card>
+            </Link>
+            <Link href="/buildings" className="evk-stat-link">
+              <Card padded>
+                <Stat
+                  label="Consorcios administrados"
+                  value={buildings.length}
+                  footnote={
+                    missing.length
+                      ? `${missing.length} con configuración pendiente →`
+                      : 'Ver unidades y medidores →'
+                  }
+                />
+              </Card>
+            </Link>
+          </div>
+          {pending.length > 0 && (
+            <Card
+              title="Listas para tu revisión"
+              subtitle="Revisá las unidades y aprobá los cargos antes de pasarlos a las expensas."
+              action={
+                <Link href="/periods?status=pending_review" className="evk-text-link">
+                  Ver todas
+                </Link>
+              }
+            >
+              <ul className="evk-task-list">
+                {pending.slice(0, 4).map((period) => (
+                  <li key={period.id}>
+                    <div>
+                      <strong>{period.building.name}</strong>
+                      <span>
+                        {monthLabel(period.year, period.month)}
+                        {period.warningCount > 0
+                          ? ` · ${period.warningCount} unidades con lecturas incompletas`
+                          : ''}
+                      </span>
+                    </div>
+                    <Link
+                      className="evon-btn evon-btn--secondary evon-btn--sm"
+                      href={reviewHref(period.buildingId, period.year, period.month, period.id)}
+                    >
+                      Revisar
+                      <ArrowRight size={15} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          {failed.length > 0 && (
+            <Card
+              title="Liquidaciones que no se pudieron calcular"
+              subtitle="Abrí el detalle para revisar el problema y volver a intentar."
+            >
+              <ul className="evk-task-list">
+                {failed.map((period) => (
+                  <li key={period.id}>
+                    <div>
+                      <strong>{period.building.name}</strong>
+                      <span>{monthLabel(period.year, period.month)}</span>
+                    </div>
+                    <Link
+                      href={reviewHref(period.buildingId, period.year, period.month, period.id)}
+                      className="evon-btn evon-btn--secondary evon-btn--sm"
+                    >
+                      Revisar problema
+                      <ArrowRight size={15} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          <Card
+            title={`Expensas de ${monthLabel(month.year, month.month)}`}
+            subtitle="Último mes completo. Cada consorcio tiene su propia liquidación."
+            action={
+              <Link href="/periods" className="evk-text-link">
+                Ver todos los meses →
+              </Link>
+            }
+          >
+            <TableScroll label="Estado mensual de los consorcios">
+              <table className="evk-table">
+                <thead>
+                  <tr>
+                    <th>Consorcio</th>
+                    <th>Liquidación</th>
+                    <th>Lecturas actuales</th>
+                    <th>
+                      <span className="evk-sr-only">Acciones</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {buildings.map((building) => (
+                    <tr key={building.id}>
+                      <td>
+                        <Link className="evk-table-link" href={`/buildings/${building.id}`}>
+                          {building.name}
+                        </Link>
+                        <span className="evk-cell-note">
+                          {building.unitCount} {building.unitCount === 1 ? 'unidad' : 'unidades'} ·{' '}
+                          {building.deviceCount}{' '}
+                          {building.deviceCount === 1 ? 'medidor' : 'medidores'}
+                        </span>
+                      </td>
+                      <td>
+                        {building.period ? (
+                          <>
+                            <Badge tone={PERIOD_STATUS[building.period.status].tone} dot>
+                              {PERIOD_STATUS[building.period.status].label}
+                            </Badge>
+                            {!isFullBillingPeriod(building.period) && (
+                              <span className="evk-cell-note">Cálculo parcial del mes</span>
+                            )}
+                          </>
+                        ) : (
+                          <Badge tone="neutral">Sin liquidación</Badge>
+                        )}
+                        {!building.hasTariff && (
+                          <Link href="/tariffs/new" className="evk-cell-note evk-text-link">
+                            Agregar tarifa {building.distribuidora}
+                          </Link>
+                        )}
+                      </td>
+                      <td>
+                        <Link
+                          href={`/devices?buildingId=${building.id}${building.overdueCount ? '&attention=1' : ''}`}
+                          className="evk-text-link"
+                        >
+                          {building.deviceCount === 0
+                            ? 'Agregar medidores'
+                            : building.overdueCount
+                              ? `${building.overdueCount} sin lectura reciente`
+                              : 'Lecturas al día'}
+                        </Link>
+                      </td>
+                      <td className="num">
+                        <Link
+                          className="evon-btn evon-btn--secondary evon-btn--sm"
+                          href={
+                            building.unitCount && building.deviceCount
+                              ? reviewHref(
+                                  building.id,
+                                  month.year,
+                                  month.month,
+                                  building.period?.id,
+                                )
+                              : `/buildings/${building.id}`
+                          }
+                        >
+                          {building.unitCount && building.deviceCount
+                            ? building.period
+                              ? 'Ver liquidación'
+                              : 'Preparar liquidación'
+                            : 'Completar configuración'}
+                          <ArrowRight size={15} />
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
+          </Card>
+        </>
+      )}
     </div>
   )
 }

@@ -5,84 +5,25 @@ import { Alert } from '@/components/ds/Alert'
 import { Badge } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
-import { Tag } from '@/components/ds/Tag'
-import { usePanelChrome } from '@/components/panel/PanelChromeProvider'
-import { TableScroll } from '@/components/panel/TableScroll'
-import { argentinaClock, isFullBillingPeriod } from '@/lib/billing-period'
+import { Stat } from '@/components/ds/Stat'
+import { isFullBillingPeriod } from '@/lib/billing-period'
 import { fmtMoney, fmtNum } from '@/lib/format'
-import { type StepPhase, getPeriodPageTitle, getPeriodStepPhases } from '@/lib/period-steps'
+import { PERIOD_STATUS, coverageLabel, monthLabel, reviewHref } from '@/lib/panel'
 import type { PeriodReview } from '@/server/billing'
 import type { PeriodStatus } from '@prisma/client'
-import {
-  Calculator,
-  CalendarDays,
-  Check,
-  CheckCircle2,
-  Cpu,
-  Download,
-  History,
-  Undo2,
-} from 'lucide-react'
+import { Calculator, CheckCircle2, Download } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, useTransition } from 'react'
-
-type ApproveAction = (formData: FormData) => Promise<PeriodMutationResult>
-type UnapproveAction = (formData: FormData) => Promise<PeriodMutationResult>
-
-const STATUS_LABEL: Record<NonNullable<PeriodReview['period']>['status'], string> = {
-  open: 'Abierto',
-  processing: 'Procesando',
-  pending_review: 'En revisión',
-  approved: 'Aprobado',
-  exported: 'Exportado',
-  failed: 'Falló',
-}
-
-const MONTH_LABELS = [
-  'Enero',
-  'Febrero',
-  'Marzo',
-  'Abril',
-  'Mayo',
-  'Junio',
-  'Julio',
-  'Agosto',
-  'Septiembre',
-  'Octubre',
-  'Noviembre',
-  'Diciembre',
-]
+import { usePanelChrome } from './PanelChromeProvider'
+import { TableScroll } from './TableScroll'
 
 type Props = {
   data: PeriodReview
-  approveAction: ApproveAction
-  unapproveAction: UnapproveAction
+  approveAction: (formData: FormData) => Promise<PeriodMutationResult>
+  unapproveAction: (formData: FormData) => Promise<PeriodMutationResult>
   currentMonth: { year: number; month: number }
   calculateAction: (formData: FormData) => Promise<CalculatePeriodResult>
-}
-
-function stepClass(phase: StepPhase): string {
-  if (phase === 'done') return 'evk-step is-done'
-  if (phase === 'current') return 'evk-step is-current'
-  return 'evk-step'
-}
-
-function PeriodStepBar({ status }: { status: PeriodStatus | null }) {
-  const steps = getPeriodStepPhases(status)
-  const labels = { lectura: 'Lectura', revision: 'Revisión', importar: 'Importar' }
-
-  return (
-    <div className="evk-steps">
-      {(['lectura', 'revision', 'importar'] as const).map((step, index) => (
-        <span key={step} className={stepClass(steps[step])}>
-          {steps[step] === 'done' && <Check size={14} strokeWidth={2.2} />}
-          {steps[step] === 'done' ? '' : `${index + 1} · `}
-          {labels[step]}
-        </span>
-      ))}
-    </div>
-  )
 }
 
 export function PeriodReviewScreen({
@@ -93,74 +34,55 @@ export function PeriodReviewScreen({
   calculateAction,
 }: Props) {
   const router = useRouter()
-  const [isCalculating, startCalculate] = useTransition()
-  const [calculateError, setCalculateError] = useState<string | null>(null)
-  const { adjustPendingPeriodCount } = usePanelChrome()
   const { building, period, rows, totals } = data
-  const [periodStatus, setPeriodStatus] = useState<PeriodStatus | null>(period?.status ?? null)
-  const [isApproving, startApprove] = useTransition()
-  const [isUnapproving, startUnapprove] = useTransition()
-  const [approveError, setApproveError] = useState<string | null>(null)
-  const [unapproveError, setUnapproveError] = useState<string | null>(null)
+  const { adjustPendingPeriodCount } = usePanelChrome()
+  const [status, setStatus] = useState<PeriodStatus | null>(period?.status ?? null)
+  const [busy, start] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+  const [onlyWarnings, setOnlyWarnings] = useState(false)
+  useEffect(() => setStatus(period?.status ?? null), [period?.status])
+  const calculated = status === 'approved' || status === 'exported' || status === 'pending_review'
+  const ready = status === 'approved' || status === 'exported'
+  const warnings = rows.filter((row) => row.warning != null)
+  const shown = onlyWarnings ? warnings : rows
+  const label = monthLabel(currentMonth.year, currentMonth.month)
+  const hasDevices = rows.some((row) => row.devices.length > 0)
 
-  useEffect(() => setPeriodStatus(period?.status ?? null), [period?.status])
-
-  const isApproved = periodStatus === 'approved' || periodStatus === 'exported'
-  const canApprove = periodStatus === 'pending_review'
-  const canUnapprove = periodStatus === 'approved' && period != null && isFullBillingPeriod(period)
-  const canDownload = (isApproved || canApprove) && rows.some((row) => row.amount != null)
-  const totalKwh = rows.reduce(
-    (sum, row) => sum + (row.kwh == null ? 0 : Number.parseFloat(row.kwh)),
-    0,
-  )
-  const totalAmount = rows.reduce(
-    (sum, row) => sum + (row.amount == null ? 0 : Number.parseFloat(row.amount)),
-    0,
-  )
-  const pricedDays = new Set(rows.flatMap((row) => row.dailyBreakdown.map((day) => day.date))).size
-  const incompleteRowCount = rows.filter((row) => row.warning != null).length
-  const periodMonthLabel = `${MONTH_LABELS[currentMonth.month - 1]} ${currentMonth.year}`
-  const coverage =
-    period && (isApproved || canApprove)
-      ? `${argentinaClock(new Date(period.periodStart)).getUTCDate()} al ${argentinaClock(new Date(new Date(period.periodEnd).getTime() - 1)).getUTCDate()} de ${MONTH_LABELS[period.month - 1].toLowerCase()} de ${period.year}`
-      : null
-
-  function periodFormData(): FormData {
-    const formData = new FormData()
-    formData.set('buildingId', building.id)
-    formData.set('year', String(currentMonth.year))
-    formData.set('month', String(currentMonth.month))
-    if (period) formData.set('periodId', period.id)
-    return formData
+  function formData() {
+    const form = new FormData()
+    form.set('buildingId', building.id)
+    form.set('year', String(currentMonth.year))
+    form.set('month', String(currentMonth.month))
+    if (period) form.set('periodId', period.id)
+    return form
   }
 
-  function handleCalculate() {
-    setCalculateError(null)
-    startCalculate(async () => {
-      const result = await calculateAction(periodFormData())
-      if (!result.ok) return setCalculateError(result.error)
-      router.push(`/periods?periodId=${encodeURIComponent(result.periodId)}`)
-      router.refresh()
+  function calculate() {
+    setError(null)
+    start(async () => {
+      try {
+        const result = await calculateAction(formData())
+        if (!result.ok) return setError(result.error)
+        router.push(reviewHref(building.id, currentMonth.year, currentMonth.month, result.periodId))
+        router.refresh()
+      } catch {
+        setError('No se pudo calcular. Intentá nuevamente.')
+      }
     })
   }
 
-  function handleApprove() {
-    setApproveError(null)
-    startApprove(async () => {
-      const result = await approveAction(periodFormData())
-      if (!result.ok) return setApproveError(result.error)
-      setPeriodStatus(result.periodStatus)
-      adjustPendingPeriodCount(result.pendingPeriodDelta)
-    })
-  }
-
-  function handleUnapprove() {
-    setUnapproveError(null)
-    startUnapprove(async () => {
-      const result = await unapproveAction(periodFormData())
-      if (!result.ok) return setUnapproveError(result.error)
-      setPeriodStatus(result.periodStatus)
-      adjustPendingPeriodCount(result.pendingPeriodDelta)
+  function changeApproval(action: Props['approveAction']) {
+    setError(null)
+    start(async () => {
+      try {
+        const result = await action(formData())
+        if (!result.ok) return setError(result.error)
+        setStatus(result.periodStatus)
+        adjustPendingPeriodCount(result.pendingPeriodDelta)
+        router.refresh()
+      } catch {
+        setError('No se pudo guardar el cambio. Intentá nuevamente.')
+      }
     })
   }
 
@@ -168,232 +90,279 @@ export function PeriodReviewScreen({
     <div className="evk-page">
       <div className="evk-page__head">
         <div>
-          <p className="evk-eyebrow">
-            {building.name} · Período · {periodMonthLabel}
+          <Link href={`/periods?buildingId=${building.id}`} className="evk-back-link evk-eyebrow">
+            ← Liquidaciones de {building.name}
+          </Link>
+          <h1 className="evk-h1">{label}</h1>
+          <p className="evk-lead">
+            {building.name} · {building.distribuidora}
           </p>
-          <h1 className="evk-h1">{getPeriodPageTitle(periodStatus)}</h1>
         </div>
-        <PeriodStepBar status={periodStatus} />
+        <Badge tone={status ? PERIOD_STATUS[status].tone : 'neutral'} dot>
+          {status ? PERIOD_STATUS[status].label : 'Sin calcular'}
+        </Badge>
       </div>
-
       <Card className="evk-period-calculate">
         <div className="evk-period-calculate__main">
           <div className="evk-period-calculate__copy">
-            <h2>Consumo del mes</h2>
-            <p>
-              Calculá los días completos con las lecturas guardadas. El resultado queda aprobado y
-              listo para descargar.
+            <p className="evk-eyebrow">
+              {ready
+                ? 'Siguiente paso · Expensas'
+                : status === 'pending_review'
+                  ? 'Siguiente paso · Revisión'
+                  : 'Siguiente paso · Cálculo'}
             </p>
-            {coverage && (
+            <h2>
+              {ready
+                ? 'Descargá los cargos para las expensas'
+                : status === 'pending_review'
+                  ? 'Revisá los importes por unidad'
+                  : status === 'processing'
+                    ? 'Estamos calculando los cargos'
+                    : 'Calculá los cargos de este mes'}
+            </h2>
+            <p>
+              {ready
+                ? 'Usá el CSV para cargar los importes en tu sistema de expensas. La cobranza queda a cargo de tu administración.'
+                : status === 'pending_review'
+                  ? 'Verificá los consumos y las observaciones. Cuando esté todo revisado, aprobá la liquidación.'
+                  : status === 'processing'
+                    ? 'Actualizá esta pantalla para consultar el resultado.'
+                    : 'Se usan las lecturas guardadas y la tarifa de cada día completo. El cálculo manual queda aprobado automáticamente y listo para descargar.'}
+            </p>
+            {period && calculated && (
               <span className="evk-period-calculate__coverage">
-                <CalendarDays size={15} aria-hidden="true" /> Calculado: {coverage}
+                {isFullBillingPeriod(period) ? 'Mes completo' : 'Liquidación parcial'} ·{' '}
+                {coverageLabel(period)}
               </span>
             )}
           </div>
           <div className="evk-period-calculate__actions">
-            <Button
-              type="button"
-              iconLeft={<Calculator size={17} aria-hidden="true" />}
-              loading={isCalculating}
-              disabled={isCalculating || periodStatus === 'processing'}
-              onClick={handleCalculate}
+            {ready && period && rows.length > 0 ? (
+              <a
+                className="evon-btn evon-btn--primary evon-btn--md"
+                href={`/api/periods/${period.id}/csv`}
+                download
+              >
+                <Download size={17} />
+                Descargar CSV para expensas
+              </a>
+            ) : status === 'pending_review' ? (
+              <Button
+                loading={busy}
+                iconLeft={<CheckCircle2 size={17} />}
+                onClick={() => changeApproval(approveAction)}
+              >
+                Aprobar liquidación
+              </Button>
+            ) : status === 'processing' ? (
+              <Button variant="secondary" onClick={() => router.refresh()}>
+                Actualizar estado
+              </Button>
+            ) : (
+              <Button
+                loading={busy}
+                disabled={!hasDevices}
+                iconLeft={<Calculator size={17} />}
+                onClick={calculate}
+              >
+                Calcular y aprobar
+              </Button>
+            )}
+            <Link
+              href={`/buildings/${building.id}`}
+              className="evon-btn evon-btn--ghost evon-btn--sm"
             >
-              {isCalculating ? 'Calculando…' : 'Calcular período'}
-            </Button>
-            <Link href="/periods/history" className="evon-btn evon-btn--ghost evon-btn--sm">
-              <History size={15} aria-hidden="true" /> Ver cálculos anteriores
+              Ver consorcio
             </Link>
           </div>
         </div>
-        {(calculateError || periodStatus === 'failed') && (
-          <Alert
-            tone="danger"
-            title="No se pudo calcular el período"
-            className="evk-period-calculate__error"
-          >
-            {calculateError ?? period?.error ?? 'El cálculo falló'}
-          </Alert>
-        )}
       </Card>
-      {(isApproved || canApprove) && incompleteRowCount > 0 && (
-        <Alert tone="warning" title="Período calculado con lecturas faltantes">
-          {incompleteRowCount === 1
-            ? 'Una unidad tiene dispositivos excluidos del total.'
-            : `${incompleteRowCount} unidades tienen dispositivos excluidos del total.`}
+      {!hasDevices && (
+        <Alert tone="warning" title="Falta configurar las unidades y sus medidores">
+          <Link href={`/buildings/${building.id}`} className="evk-text-link">
+            Completá la configuración del consorcio
+          </Link>{' '}
+          antes de calcular.
         </Alert>
       )}
-      {approveError && (
-        <Alert tone="danger" title="No se pudo aprobar el período">
-          {approveError}
+      {(error || status === 'failed') && (
+        <Alert tone="danger" title="No se pudo completar la liquidación">
+          {error ?? period?.error ?? 'Intentá calcular nuevamente.'}
         </Alert>
       )}
-      {unapproveError && (
-        <Alert tone="danger" title="No se pudo deshacer la aprobación">
-          {unapproveError}
+      {warnings.length > 0 && calculated && (
+        <Alert
+          tone="warning"
+          title={`${warnings.length} ${warnings.length === 1 ? 'unidad con lecturas incompletas' : 'unidades con lecturas incompletas'}`}
+        >
+          Los medidores sin datos suficientes quedaron fuera del importe. Revisá las observaciones
+          antes de llevar estos cargos a las expensas.{' '}
+          <Link href={`/devices?buildingId=${building.id}`} className="evk-text-link">
+            Ver lecturas del consorcio →
+          </Link>
         </Alert>
       )}
-      {periodStatus === 'approved' && (
-        <Alert tone="success" title="Período aprobado">
-          El CSV conserva los consumos y las tarifas diarias calculadas durante el cierre.
-        </Alert>
-      )}
-      {periodStatus === 'exported' && (
-        <Alert tone="success" title="Período exportado">
-          El CSV ya fue importado en tu software de expensas. Este período no se puede modificar.
-        </Alert>
-      )}
-
-      <div className="evk-runbar">
-        <div className="evk-runbar__metrics">
-          <div>
-            <span className="evk-runbar__k">Consumo total</span>
-            <span className="evk-runbar__v evk-mono">{fmtNum(totalKwh)} kWh</span>
-          </div>
-          <div>
-            <span className="evk-runbar__k">Días valorizados</span>
-            <span className="evk-runbar__v evk-mono">{pricedDays || '—'}</span>
-          </div>
-          <div className="evk-runbar__total">
-            <span className="evk-runbar__k">Total a cobrar</span>
-            <span className="evk-runbar__v evk-runbar__big evk-mono">{fmtMoney(totalAmount)}</span>
-          </div>
+      {calculated && (
+        <div className="evk-stats evk-stats--three">
+          <Card padded>
+            <Stat label="Total para expensas · ARS" value={fmtMoney(Number(totals.amount))} mono />
+          </Card>
+          <Card padded>
+            <Stat label="Consumo liquidado" value={fmtNum(Number(totals.kwh), 3)} unit="kWh" />
+          </Card>
+          <Card padded>
+            <Stat
+              label="Unidades incluidas"
+              value={rows.length}
+              footnote={
+                warnings.length
+                  ? `${warnings.length} con observaciones`
+                  : 'Incluye unidades con importe cero'
+              }
+            />
+          </Card>
         </div>
-      </div>
-
+      )}
       <Card
-        title="Detalle por unidad funcional"
+        title={calculated ? 'Importe por unidad funcional' : 'Unidades a liquidar'}
         subtitle={
-          period
-            ? `${totals.withReading} de ${totals.total} unidades con lectura · estado: ${STATUS_LABEL[periodStatus ?? period.status]}`
-            : `${totals.total} unidades · sin cierre todavía`
+          calculated
+            ? 'Estos son los cargos del CSV. Abrí el detalle para consultar el cálculo.'
+            : 'Los importes aparecen después de calcular. Todavía no hay cargos generados.'
         }
-        footer={
-          <>
-            {period ? (
-              <a href={`/api/periods/${period.id}/csv`} download style={{ textDecoration: 'none' }}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  iconLeft={<Download size={17} strokeWidth={1.9} />}
-                  disabled={!canDownload}
-                >
-                  Descargar CSV
-                </Button>
-              </a>
-            ) : (
-              <Button type="button" variant="secondary" disabled>
-                Descargar CSV
-              </Button>
-            )}
-            <Button
-              type="button"
-              iconLeft={<CheckCircle2 size={17} strokeWidth={1.9} />}
-              disabled={!canApprove}
-              loading={isApproving}
-              onClick={handleApprove}
-            >
-              {isApproved ? 'Período aprobado' : 'Aprobar e importar'}
-            </Button>
-            {canUnapprove && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                iconLeft={<Undo2 size={17} strokeWidth={1.9} />}
-                loading={isUnapproving}
-                onClick={handleUnapprove}
-                aria-label="Deshacer aprobación"
-                title="Deshacer aprobación"
+        action={
+          calculated && warnings.length > 0 ? (
+            <label className="evk-check">
+              <input
+                type="checkbox"
+                checked={onlyWarnings}
+                onChange={(event) => setOnlyWarnings(event.target.checked)}
               />
-            )}
-            <span className="evk-foot-note">{coverage && `Cobertura: ${coverage}.`}</span>
-          </>
+              Solo con observaciones
+            </label>
+          ) : null
         }
       >
-        <TableScroll label="Tabla de consumos">
+        <TableScroll label="Cargos por unidad">
           <table className="evk-table">
             <thead>
               <tr>
-                <th>UF</th>
-                <th>Dispositivos</th>
-                <th className="num">Consumo</th>
-                <th className="num">Importe</th>
-                <th>Desglose diario</th>
+                <th>Unidad / propietario</th>
+                <th className="num">Consumo kWh</th>
+                <th className="num">Importe ARS</th>
                 <th>Estado</th>
+                <th>Detalle</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr
-                  key={row.unitId}
-                  className={row.warning != null || row.kwh == null ? 'is-missing' : ''}
-                >
-                  <td className="evk-table__uf">{row.uf}</td>
+              {shown.map((row) => (
+                <tr key={row.unitId} className={row.warning ? 'is-missing' : ''}>
                   <td>
-                    {row.devices.map((device) => (
-                      <div key={device.id}>
-                        <Tag mono icon={<Cpu size={14} strokeWidth={1.9} />}>
-                          {device.providerDeviceId}
-                        </Tag>{' '}
-                        <span className="evk-mono">
-                          {device.kwh == null
-                            ? '—'
-                            : `${fmtNum(Number.parseFloat(device.kwh))} kWh`}
-                        </span>
-                      </div>
-                    ))}
+                    <Link
+                      className="evk-table-link"
+                      href={`/buildings/${building.id}/units/${row.unitId}`}
+                    >
+                      {row.uf}
+                    </Link>
+                    <span className="evk-cell-note">
+                      {row.ownerName ?? 'Sin propietario informado'}
+                    </span>
+                  </td>
+                  <td className="num evk-mono">
+                    {calculated && row.kwh != null ? fmtNum(Number(row.kwh), 3) : '—'}
                   </td>
                   <td className="num evk-mono strong">
-                    {row.kwh == null ? '—' : fmtNum(Number.parseFloat(row.kwh))}
-                  </td>
-                  <td className="num evk-mono strong">
-                    {row.amount == null ? '—' : fmtMoney(Number.parseFloat(row.amount))}
+                    {calculated && row.amount != null ? fmtMoney(Number(row.amount)) : '—'}
                   </td>
                   <td>
-                    {row.dailyBreakdown.length === 0 ? (
-                      '—'
-                    ) : (
-                      <details>
-                        <summary>{row.dailyBreakdown.length} días</summary>
-                        {row.dailyBreakdown.map((day) => (
-                          <div key={day.date} className="evk-mono">
-                            {day.date}: {day.kwh} kWh × ${day.pricePerKwh} = ${day.subtotal}
-                          </div>
-                        ))}
-                      </details>
-                    )}
+                    <Badge
+                      tone={
+                        !calculated
+                          ? 'neutral'
+                          : row.warning
+                            ? 'warning'
+                            : row.devices.length === 0
+                              ? 'neutral'
+                              : 'success'
+                      }
+                    >
+                      {!calculated
+                        ? 'Sin calcular'
+                        : row.warning
+                          ? 'Revisar lecturas'
+                          : row.devices.length === 0
+                            ? 'Sin medidor'
+                            : 'Calculado'}
+                    </Badge>
                   </td>
                   <td>
-                    {row.warning != null ? (
-                      <Badge tone="warning" dot title={row.warning}>
-                        Lecturas incompletas
-                      </Badge>
-                    ) : row.kwh == null ? (
-                      <Badge tone="danger" dot>
-                        Sin lectura
-                      </Badge>
-                    ) : (
-                      <Badge tone="success" dot>
-                        Validado
-                      </Badge>
-                    )}
+                    <details className="evk-detail">
+                      <summary>Ver detalle</summary>
+                      {ready && period && row.amount != null && (
+                        <p>
+                          <a
+                            href={`/api/periods/${period.id}/units/${row.unitId}/pdf`}
+                            download
+                            className="evk-text-link"
+                          >
+                            Descargar detalle en PDF
+                          </a>
+                        </p>
+                      )}
+                      {row.warning && <p>{row.warning}</p>}
+                      <p>Medidores: {row.devices.length || 'sin medidores asignados'}</p>
+                      {row.devices.map((device) => (
+                        <p key={device.id}>
+                          <Link href={`/devices/${device.id}`} className="evk-text-link">
+                            {device.providerDeviceId} →
+                          </Link>
+                        </p>
+                      ))}
+                      {row.dailyBreakdown.length > 0 && (
+                        <table className="evk-breakdown">
+                          <caption>Tarifa y consumo de cada día</caption>
+                          <thead>
+                            <tr>
+                              <th>Día</th>
+                              <th>kWh</th>
+                              <th>ARS/kWh</th>
+                              <th>Subtotal ARS</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {row.dailyBreakdown.map((day) => (
+                              <tr key={day.date}>
+                                <td>{day.date}</td>
+                                <td>{fmtNum(Number(day.kwh), 3)}</td>
+                                <td>{fmtNum(Number(day.pricePerKwh), 6)}</td>
+                                <td>{fmtNum(Number(day.subtotal), 6)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      )}
+                    </details>
                   </td>
                 </tr>
               ))}
-              {rows.length === 0 && (
+              {shown.length === 0 && (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: '32px 0' }}>
-                    Sin unidades cargadas en este consorcio todavía.
+                  <td colSpan={5}>
+                    No hay unidades para mostrar.{' '}
+                    <Link className="evk-text-link" href={`/buildings/${building.id}/units/new`}>
+                      Agregar unidad
+                    </Link>
                   </td>
                 </tr>
               )}
             </tbody>
-            {rows.length > 0 && (
+            {calculated && (
               <tfoot>
                 <tr>
-                  <td colSpan={2}>Total del período · {totals.withReading} unidades</td>
-                  <td className="num evk-mono strong">{fmtNum(totalKwh)}</td>
-                  <td className="num evk-mono strong">{fmtMoney(totalAmount)}</td>
+                  <td>Total de la liquidación</td>
+                  <td className="num evk-mono">{fmtNum(Number(totals.kwh), 3)}</td>
+                  <td className="num evk-mono">{fmtMoney(Number(totals.amount))}</td>
                   <td colSpan={2} />
                 </tr>
               </tfoot>
@@ -401,6 +370,34 @@ export function PeriodReviewScreen({
           </table>
         </TableScroll>
       </Card>
+      {calculated && (
+        <details className="evk-secondary-actions">
+          <summary>Opciones de la liquidación</summary>
+          <div className="evk-actions">
+            {period && !isFullBillingPeriod(period) && (
+              <Button variant="secondary" loading={busy} onClick={calculate}>
+                Calcular días disponibles
+              </Button>
+            )}
+            {status === 'approved' && period && isFullBillingPeriod(period) && (
+              <Button
+                variant="secondary"
+                loading={busy}
+                onClick={() => changeApproval(unapproveAction)}
+              >
+                Volver a revisión
+              </Button>
+            )}
+            <Link href={`/periods?buildingId=${building.id}`} className="evk-text-link">
+              Ver otras liquidaciones
+            </Link>
+          </div>
+          <p className="evk-note">
+            Un cálculo parcial no reemplaza la liquidación del mes completo. Revisá las fechas para
+            evitar cargar el mismo consumo dos veces.
+          </p>
+        </details>
+      )}
     </div>
   )
 }

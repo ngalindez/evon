@@ -1,6 +1,8 @@
+import { DeleteButton } from '@/components/panel/DeleteButton'
 import { UnitForm } from '@/components/panel/UnitForm'
 import { getBuilding, getUnit } from '@/server/catalog'
 import { notFound } from 'next/navigation'
+import { deleteUnitAction } from '../actions'
 import { updateUnitAction } from '../actions'
 
 export const dynamic = 'force-dynamic'
@@ -30,6 +32,15 @@ export default async function EditUnitPage({
         submitLabel="Guardar cambios"
         buildingId={id}
       />
+      <details className="evk-secondary-actions">
+        <summary>Eliminar</summary>
+        <p className="evk-note">Esta acción no se puede deshacer.</p>
+        <DeleteButton
+          action={deleteUnitAction.bind(null, id, unitId)}
+          confirmText={`Eliminar ${unit.label}? Se borran sus medidores, lecturas y cargos asociados.`}
+          label="Eliminar unidad"
+        />
+      </details>
     </div>
   )
 }

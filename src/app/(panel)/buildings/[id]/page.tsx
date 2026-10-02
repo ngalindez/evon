@@ -1,189 +1,139 @@
 import { Badge } from '@/components/ds/Badge'
-import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
-import { DeleteButton } from '@/components/panel/DeleteButton'
 import { TableScroll } from '@/components/panel/TableScroll'
+import { fmtNum } from '@/lib/format'
 import { getBuilding, listUnitsForBuilding } from '@/server/catalog'
-import { ArrowLeft, MapPin, Pencil, Plus, Users } from 'lucide-react'
+import { listTariffs } from '@/server/tariffs'
+import { ArrowRight, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { deleteBuildingAction } from '../actions'
-import { deleteUnitAction } from './units/actions'
 
-export const dynamic = 'force-dynamic'
-
-export default async function BuildingDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>
-}) {
+export default async function BuildingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const [building, units] = await Promise.all([getBuilding(id), listUnitsForBuilding(id)])
+  const [building, units, tariffs] = await Promise.all([
+    getBuilding(id),
+    listUnitsForBuilding(id),
+    listTariffs(),
+  ])
   if (!building) notFound()
-
-  const totalDevices = units.reduce((s, u) => s + u._count.meterDevices, 0)
-
+  const tariff = tariffs.find(
+    (t) => t.distribuidora === building.distribuidora && t.effectiveFrom <= new Date(),
+  )
+  const deviceCount = units.reduce((sum, unit) => sum + unit._count.meterDevices, 0)
   return (
     <div className="evk-page">
       <div className="evk-page__head">
         <div>
-          <p className="evk-eyebrow">
-            <Link href="/buildings" className="evk-back-link">
-              <ArrowLeft size={12} strokeWidth={2.4} aria-hidden="true" />
-              Consorcios
-            </Link>
-          </p>
-          <h1 className="evk-h1">{building.name}</h1>
-          {building.address && (
-            <p
-              style={{
-                margin: '6px 0 0',
-                color: 'var(--text-secondary)',
-                fontSize: 'var(--text-sm)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              <MapPin size={14} strokeWidth={1.9} />
-              {building.address}
-            </p>
-          )}
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <Link href={`/buildings/${id}/edit`}>
-            <Button
-              type="button"
-              variant="secondary"
-              iconLeft={<Pencil size={14} strokeWidth={1.9} />}
-            >
-              Editar datos
-            </Button>
+          <Link className="evk-back-link evk-eyebrow" href="/buildings">
+            ← Consorcios
           </Link>
-          <DeleteButton
-            action={deleteBuildingAction.bind(null, id)}
-            confirmText={`Eliminar "${building.name}"? Se borran sus unidades, disyuntores y períodos.`}
-            label="Eliminar consorcio"
-            size="md"
-          />
+          <h1 className="evk-h1">{building.name}</h1>
+          <p className="evk-lead">
+            {building.address ?? 'Sin dirección informada'} · {building.distribuidora}
+          </p>
         </div>
+        <Link href={`/buildings/${id}/edit`} className="evon-btn evon-btn--secondary evon-btn--md">
+          Editar consorcio
+        </Link>
       </div>
-
-      <div className="evk-stats">
-        <Card padded>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span
-              style={{
-                font: 'var(--weight-semibold) var(--text-2xs)/1.2 var(--font-sans)',
-                letterSpacing: 'var(--tracking-caps)',
-                textTransform: 'uppercase',
-                color: 'var(--text-tertiary)',
-              }}
-            >
-              Distribuidora
-            </span>
-            <Badge tone="brand">{building.distribuidora}</Badge>
-          </div>
-        </Card>
-        <Card padded>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span
-              style={{
-                font: 'var(--weight-semibold) var(--text-2xs)/1.2 var(--font-sans)',
-                letterSpacing: 'var(--tracking-caps)',
-                textTransform: 'uppercase',
-                color: 'var(--text-tertiary)',
-              }}
-            >
-              Unidades funcionales
-            </span>
-            <strong className="evk-mono" style={{ fontSize: 26 }}>
-              {units.length}
-            </strong>
-          </div>
-        </Card>
-        <Card padded>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span
-              style={{
-                font: 'var(--weight-semibold) var(--text-2xs)/1.2 var(--font-sans)',
-                letterSpacing: 'var(--tracking-caps)',
-                textTransform: 'uppercase',
-                color: 'var(--text-tertiary)',
-              }}
-            >
-              Disyuntores
-            </span>
-            <strong className="evk-mono" style={{ fontSize: 26 }}>
-              {totalDevices}
-            </strong>
-          </div>
-        </Card>
+      <div className="evk-shortcuts">
+        <Link href={`/periods?buildingId=${id}`}>
+          <strong>
+            Liquidaciones
+            <ArrowRight size={18} />
+          </strong>
+          <span>Revisá los cargos y descargá los CSV.</span>
+        </Link>
+        <Link href={`/devices?buildingId=${id}`}>
+          <strong>
+            Lecturas
+            <ArrowRight size={18} />
+          </strong>
+          <span>{deviceCount} medidores asignados a este consorcio.</span>
+        </Link>
+        <Link href="/tariffs">
+          <strong>
+            Tarifa de {building.distribuidora}
+            <ArrowRight size={18} />
+          </strong>
+          <span>
+            {tariff
+              ? `$ ${fmtNum(Number(tariff.pricePerKwh), 6)} / kWh vigente hoy`
+              : 'Falta cargar una tarifa vigente.'}
+          </span>
+        </Link>
       </div>
-
       <Card
         title="Unidades funcionales"
-        subtitle="Cada UF se cobra como una línea del CSV."
+        subtitle="Cada unidad recibe un cargo en las expensas. Asignale los medidores de sus cocheras."
         action={
-          <Link href={`/buildings/${id}/units/new`}>
-            <Button type="button" size="sm" iconLeft={<Plus size={14} strokeWidth={1.9} />}>
-              Agregar unidad
-            </Button>
+          <Link
+            className="evon-btn evon-btn--primary evon-btn--sm"
+            href={`/buildings/${id}/units/new`}
+          >
+            <Plus size={15} />
+            Agregar unidad
           </Link>
         }
       >
         {units.length === 0 ? (
-          <div className="evk-empty" style={{ padding: '40px 20px' }}>
-            <Users size={26} strokeWidth={1.9} />
-            <p>Sin unidades cargadas todavía.</p>
-            <span>Agregá una por cochera medida.</span>
+          <div className="evk-empty">
+            <p>Agregá la primera unidad.</p>
+            <span>Después vas a poder vincular su medidor y registrar el consumo.</span>
+            <Link
+              className="evon-btn evon-btn--primary evon-btn--md"
+              href={`/buildings/${id}/units/new`}
+            >
+              Agregar unidad
+            </Link>
           </div>
         ) : (
-          <TableScroll label="Tabla de unidades">
+          <TableScroll label="Unidades y medidores">
             <table className="evk-table">
               <thead>
                 <tr>
-                  <th>Etiqueta</th>
+                  <th>Unidad</th>
                   <th>Propietario</th>
-                  <th>Ref. en expensas</th>
-                  <th className="num">Disyuntores</th>
-                  <th />
+                  <th>Referencia en expensas</th>
+                  <th>Medidores</th>
+                  <th>
+                    <span className="evk-sr-only">Acciones</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {units.map((u) => (
                   <tr key={u.id}>
                     <td className="evk-table__uf">{u.label}</td>
-                    <td>{u.ownerName ?? '—'}</td>
+                    <td>{u.ownerName ?? 'Sin informar'}</td>
+                    <td>{u.externalRef ?? u.label}</td>
                     <td>
-                      {u.externalRef ? (
-                        <Badge tone="neutral">{u.externalRef}</Badge>
+                      {u.meterDevices.length ? (
+                        u.meterDevices.map((d) => (
+                          <Link
+                            key={d.id}
+                            className="evk-cell-note evk-text-link"
+                            href={`/devices/${d.id}`}
+                          >
+                            {d.label ?? d.providerDeviceId} →
+                          </Link>
+                        ))
                       ) : (
-                        <span className="evk-muted">—</span>
+                        <Badge tone="warning">Sin medidor</Badge>
                       )}
                     </td>
-                    <td className="num evk-mono">{u._count.meterDevices}</td>
-                    <td
-                      style={{
-                        display: 'flex',
-                        gap: 8,
-                        justifyContent: 'flex-end',
-                      }}
-                    >
-                      <Link href={`/buildings/${id}/units/${u.id}`}>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          iconLeft={<Pencil size={14} strokeWidth={1.9} />}
+                    <td>
+                      <div className="evk-actions">
+                        <Link
+                          href={`/devices/new?buildingId=${id}&unitId=${u.id}`}
+                          className="evon-btn evon-btn--secondary evon-btn--sm"
                         >
-                          Editar
-                        </Button>
-                      </Link>
-                      <DeleteButton
-                        action={deleteUnitAction.bind(null, id, u.id)}
-                        confirmText={`Eliminar la unidad "${u.label}"? Se borran sus disyuntores y lecturas.`}
-                      />
+                          Agregar medidor
+                        </Link>
+                        <Link href={`/buildings/${id}/units/${u.id}`} className="evk-text-link">
+                          Editar unidad
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}

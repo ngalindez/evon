@@ -1,7 +1,7 @@
 'use client'
 import type { HTMLAttributes, ReactNode } from 'react'
 
-export type CardProps = HTMLAttributes<HTMLDivElement> & {
+export type CardProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   title?: ReactNode
   subtitle?: ReactNode
   action?: ReactNode

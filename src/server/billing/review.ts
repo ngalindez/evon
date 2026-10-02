@@ -2,8 +2,8 @@ import type { BillingPeriod, Building } from '@prisma/client'
 import { z } from 'zod'
 
 import { prisma } from '@/infra/db/client'
+import { ZERO } from '@/lib/money'
 import type { DailyPricingRecord } from '@/lib/types'
-import { derivePeriodConsumption } from '@/server/metering'
 import { findSelectedPeriod } from './selection'
 
 const pricingBreakdownSchema = z.array(
@@ -19,12 +19,10 @@ const pricingBreakdownSchema = z.array(
 export type PeriodReviewRow = {
   unitId: string
   uf: string
+  ownerName: string | null
   devices: Array<{
     id: string
     providerDeviceId: string
-    kwh: string | null
-    counterStart: string | null
-    counterEnd: string | null
   }>
   kwh: string | null
   amount: string | null
@@ -45,9 +43,8 @@ export type PeriodReview = {
   } | null
   rows: PeriodReviewRow[]
   totals: {
-    total: number
-    withReading: number
-    missing: number
+    kwh: string
+    amount: string
   }
 }
 
@@ -91,42 +88,28 @@ export async function getPeriodReview(
     },
     orderBy: { label: 'asc' },
   })
-  const consumptions = period
-    ? await derivePeriodConsumption(period, { errorPolicy: 'omit-billing-errors' })
-    : []
-  const consumptionByDevice = new Map(
-    consumptions.map((consumption) => [consumption.deviceId, consumption]),
-  )
 
   const rows = units.map((unit): PeriodReviewRow => {
     const line = unit.billingLines?.[0]
     return {
       unitId: unit.id,
       uf: unit.label,
-      devices: unit.meterDevices.map((device) => {
-        const consumption = consumptionByDevice.get(device.id)
-        return {
-          id: device.id,
-          providerDeviceId: device.providerDeviceId,
-          kwh: consumption?.kwh.toString() ?? null,
-          counterStart: consumption?.counterStart.toString() ?? null,
-          counterEnd: consumption?.counterEnd.toString() ?? null,
-        }
-      }),
+      ownerName: unit.ownerName,
+      devices: unit.meterDevices.map(({ id, providerDeviceId }) => ({ id, providerDeviceId })),
       kwh: line?.kwh.toString() ?? null,
       amount: line?.amount.toString() ?? null,
       dailyBreakdown: line ? pricingBreakdownSchema.parse(line.pricingBreakdown) : [],
       warning: line?.detail ?? null,
     }
   })
-  const withReading = units.filter((unit) =>
-    unit.meterDevices.some((device) => consumptionByDevice.has(device.id)),
-  ).length
 
   return {
     building: toPlainBuilding(building),
     period: period ? toPlainPeriod(period) : null,
     rows,
-    totals: { total: rows.length, withReading, missing: rows.length - withReading },
+    totals: {
+      kwh: rows.reduce((sum, row) => sum.plus(row.kwh ?? '0'), ZERO).toString(),
+      amount: rows.reduce((sum, row) => sum.plus(row.amount ?? '0'), ZERO).toString(),
+    },
   }
 }

@@ -4,9 +4,9 @@ import type { HTMLAttributes } from 'react'
 export type DeviceStatus = 'online' | 'idle' | 'offline'
 
 const LABELS: Record<DeviceStatus, string> = {
-  online: 'En línea',
-  idle: 'Inactivo',
-  offline: 'Sin conexión',
+  online: 'Lectura reciente',
+  idle: 'Lectura atrasada',
+  offline: 'Sin lectura reciente',
 }
 
 export type StatusDotProps = HTMLAttributes<HTMLSpanElement> & {

@@ -32,7 +32,6 @@ vi.mock('@/infra/db/client', () => ({
 import { derivePeriodConsumption } from '../metering'
 import { buildBillingLines } from './index'
 import { getPeriodReview } from './review'
-import { getDashboardSummary } from './summary'
 
 const period = {
   id: 'period-1',
@@ -134,24 +133,7 @@ describe('sample-derived billing', () => {
     ).rejects.toThrow('tuya-1: El contador retrocedió el 2026-07-01')
   })
 
-  it('uses the same derivation for dashboard and review, omitting incomplete devices', async () => {
-    db.deviceFindMany
-      .mockResolvedValueOnce(
-        devices.map((device, index) => ({
-          ...device,
-          unit: { label: `${index + 1} A` },
-          samples: device.samples.slice(-1),
-        })),
-      )
-      .mockResolvedValueOnce(devices)
-    db.lineFindMany.mockResolvedValue([{ kwh: money('5'), amount: money('500') }])
-
-    const summary = await getDashboardSummary('building-1', { year: 2026, month: 7 })
-    expect(summary.rows.map((row) => row.kwh?.toString() ?? null)).toEqual(['5', null])
-    expect(summary.rows[0].counterStart?.toString()).toBe('10')
-    expect(summary.rows[0].counterEnd?.toString()).toBe('15')
-    expect(summary.totals).toMatchObject({ read: 1, total: 2, missing: 1 })
-
+  it('shows persisted charges and missing-reading warnings in the review', async () => {
     db.buildingFindUnique.mockResolvedValue({
       id: 'building-1',
       name: 'Demo',
@@ -172,26 +154,21 @@ describe('sample-derived billing', () => {
         ],
       },
     ])
-    db.deviceFindMany.mockResolvedValue(devices)
-
     const review = await getPeriodReview('building-1', { year: 2026, month: 7 })
     expect(review.rows[0].devices).toEqual([
       {
         id: 'device-1',
         providerDeviceId: 'tuya-1',
-        kwh: '5',
-        counterStart: '10',
-        counterEnd: '15',
       },
       {
         id: 'device-2',
         providerDeviceId: 'tuya-2',
-        kwh: null,
-        counterStart: null,
-        counterEnd: null,
       },
     ])
     expect(review.rows[0].warning).toBe('Lecturas incompletas: tuya-2')
+    expect(review.rows[0]).toMatchObject({ kwh: '5', amount: '500' })
+    expect(review.totals).toEqual({ kwh: '5', amount: '500' })
+    expect(db.deviceFindMany).not.toHaveBeenCalled()
   })
 
   it('returns an unclosed review when the selected period does not exist', async () => {

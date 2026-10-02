@@ -1,6 +1,8 @@
+import { DeleteButton } from '@/components/panel/DeleteButton'
 import { TariffForm } from '@/components/panel/TariffForm'
 import { getTariff } from '@/server/tariffs'
 import { notFound } from 'next/navigation'
+import { deleteTariffAction } from '../actions'
 import { updateTariffAction } from '../actions'
 
 export const dynamic = 'force-dynamic'
@@ -29,6 +31,17 @@ export default async function EditTariffPage({ params }: { params: Promise<{ id:
         action={updateTariffAction.bind(null, id)}
         submitLabel="Guardar cambios"
       />
+      <details className="evk-secondary-actions">
+        <summary>Eliminar</summary>
+        <p className="evk-note">Esta acción no se puede deshacer.</p>
+        <DeleteButton
+          action={deleteTariffAction.bind(null, id)}
+          confirmText={
+            'Eliminar esta tarifa? Los próximos cálculos podrían usar otra tarifa o quedar sin precio.'
+          }
+          label="Eliminar tarifa"
+        />
+      </details>
     </div>
   )
 }

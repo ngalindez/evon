@@ -1,49 +1,29 @@
-import { RefreshCw } from 'lucide-react'
+'use client'
 
-import { getActivePeriod, listPeriodsForPicker } from '@/server/billing'
-import { getActiveBuilding, listBuildingsForPicker } from '@/server/catalog'
-import { BuildingPicker } from './BuildingPicker'
-import { PeriodPicker } from './PeriodPicker'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 
-/**
- * Topbar: building + period pickers, sync hint.
- *
- * Plain English: this is rendered server-side so the selected building and the period options
- * can come straight from Prisma without an extra client fetch. The actual click handlers live
- * inside the BuildingPicker/PeriodPicker client components.
- */
-
-export async function Topbar() {
-  const [active, buildings] = await Promise.all([getActiveBuilding(), listBuildingsForPicker()])
-  const periodOptions = active ? await listPeriodsForPicker(active.id) : []
-  const activePeriod = await getActivePeriod()
-
+export function Topbar() {
+  const pathname = usePathname()
+  const section = pathname.startsWith('/periods')
+    ? 'Liquidaciones'
+    : pathname.startsWith('/buildings')
+      ? 'Consorcios'
+      : pathname.startsWith('/devices')
+        ? 'Lecturas'
+        : pathname.startsWith('/tariffs')
+          ? 'Tarifas'
+          : pathname.startsWith('/settings')
+            ? 'Cuenta'
+            : 'Inicio'
   return (
     <header className="evk-topbar">
-      <div className="evk-topbar__left">
-        <BuildingPicker
-          active={
-            active
-              ? {
-                  id: active.id,
-                  name: active.name,
-                  address: active.address,
-                  distribuidora: active.distribuidora,
-                }
-              : null
-          }
-          options={buildings}
-        />
-        <span className="evk-topbar__divider" />
-        <PeriodPicker active={activePeriod} options={periodOptions} />
-      </div>
-
-      <div className="evk-topbar__right">
-        <span className="evk-sync">
-          <RefreshCw size={15} strokeWidth={1.9} />
-          Datos del piloto (seed local)
-        </span>
-      </div>
+      <nav aria-label="Ubicación" className="evk-breadcrumb">
+        <Link href="/dashboard">Administración</Link>
+        <span aria-hidden="true">/</span>
+        <span>{section}</span>
+      </nav>
+      <span className="evk-sync">Consumos de carga eléctrica · ARS</span>
     </header>
   )
 }

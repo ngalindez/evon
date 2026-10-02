@@ -7,8 +7,8 @@ export function fmtNum(n: number, dec = 1): string {
 
 export function fmtMoney(n: number): string {
   return `$ ${n.toLocaleString('es-AR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   })}`
 }
 

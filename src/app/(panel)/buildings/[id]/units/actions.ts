@@ -40,9 +40,9 @@ export async function createUnitAction(
   if (!parsed.success)
     return { ok: false, error: parsed.error.issues[0]?.message ?? 'Datos inválidos' }
   await createUnit(buildingId, parsed.data)
-  revalidatePath(`/buildings/${buildingId}/units`)
+  revalidatePath(`/buildings/${buildingId}`)
   revalidatePath('/buildings')
-  redirect(`/buildings/${buildingId}/units`)
+  redirect(`/buildings/${buildingId}`)
 }
 
 export async function updateUnitAction(
@@ -54,13 +54,13 @@ export async function updateUnitAction(
   if (!parsed.success)
     return { ok: false, error: parsed.error.issues[0]?.message ?? 'Datos inválidos' }
   await updateUnit(unitId, parsed.data)
-  revalidatePath(`/buildings/${buildingId}/units`)
-  redirect(`/buildings/${buildingId}/units`)
+  revalidatePath(`/buildings/${buildingId}`)
+  redirect(`/buildings/${buildingId}`)
 }
 
 export async function deleteUnitAction(buildingId: string, unitId: string): Promise<void> {
   await deleteUnit(unitId)
-  revalidatePath(`/buildings/${buildingId}/units`)
+  revalidatePath(`/buildings/${buildingId}`)
   revalidatePath('/buildings')
-  redirect(`/buildings/${buildingId}/units`)
+  redirect(`/buildings/${buildingId}`)
 }
