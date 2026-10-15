@@ -37,9 +37,19 @@ async function fixture() {
   const device = await prisma.meterDevice.create({
     data: { unitId: unit.id, providerDeviceId: randomUUID() },
   })
-  await prisma.tariff.create({
-    data: {
-      distribuidora: building.distribuidora,
+  await prisma.tariff.upsert({
+    where: {
+      distribuidora_classification_effectiveFrom: {
+        distribuidora: 'EDENOR',
+        classification: 'G1',
+        effectiveFrom: new Date('2026-09-01T03:00:00Z'),
+      },
+    },
+    update: {},
+    create: {
+      distribuidora: 'EDENOR',
+      classification: 'G1',
+      sourceUrl: 'https://example.test/tariffs',
       effectiveFrom: new Date('2026-09-01T03:00:00Z'),
       pricePerKwh: '100',
     },
@@ -60,13 +70,32 @@ afterEach(() => vi.useRealTimers())
 afterAll(async () => {
   if (!enabled) return
   for (const id of adminIds) {
-    await prisma.tariff.deleteMany({ where: { distribuidora: `test-${id}` } })
     await prisma.buildingAdmin.delete({ where: { id } })
   }
+  await prisma.tariff.deleteMany({ where: { sourceUrl: 'https://example.test/tariffs' } })
   await prisma.$disconnect()
 })
 
 describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
+  it('fails a close without its exact month tariff and preserves approved bills', async () => {
+    const { building } = await fixture()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-10-02T12:00:00Z'))
+    const approved = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')
+    const before = await prisma.billingLine.findMany({ where: { periodId: approved.id } })
+    await prisma.tariff.deleteMany({ where: { sourceUrl: 'https://example.test/tariffs' } })
+    expect((await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')).id).toBe(approved.id)
+    expect(await prisma.billingLine.findMany({ where: { periodId: approved.id } })).toEqual(before)
+    vi.setSystemTime(new Date('2026-09-15T12:00:00Z'))
+    await expect(runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')).rejects.toThrow(
+      'No hay tarifa EDENOR G1 para 9/2026',
+    )
+    const failed = await prisma.billingPeriod.findFirstOrThrow({
+      where: { buildingId: building.id, status: 'failed' },
+    })
+    expect(await prisma.billingLine.count({ where: { periodId: failed.id } })).toBe(0)
+  })
+
   it('does not expose internal provider errors and retries the failed period', async () => {
     const { building } = await fixture()
     vi.useFakeTimers({ toFake: ['Date'] })

@@ -1,18 +1,14 @@
 import { Badge } from '@/components/ds/Badge'
 import { Card } from '@/components/ds/Card'
 import { TableScroll } from '@/components/panel/TableScroll'
+import { argentinaDateKey } from '@/lib/billing-period'
 import { fmtNum } from '@/lib/format'
+import { currentMonthKey } from '@/lib/panel'
 import { listTariffs } from '@/server/tariffs'
-import { Plus } from 'lucide-react'
-import Link from 'next/link'
 
 export default async function TariffsPage() {
   const tariffs = await listTariffs()
-  const now = new Date()
-  const current = new Map<string, string>()
-  for (const tariff of tariffs)
-    if (tariff.effectiveFrom <= now && !current.has(tariff.distribuidora))
-      current.set(tariff.distribuidora, tariff.id)
+  const currentMonth = currentMonthKey()
   return (
     <div className="evk-page">
       <div className="evk-page__head">
@@ -20,72 +16,69 @@ export default async function TariffsPage() {
           <p className="evk-eyebrow">Precio de la energía</p>
           <h1 className="evk-h1">Tarifas</h1>
           <p className="evk-lead">
-            Un precio por distribuidora, aplicado a todos sus consorcios desde la fecha indicada.
+            Tarifas publicadas por ENRE, consultadas diariamente. Todos los cálculos usan EDENOR G1
+            del mes de consumo.
           </p>
         </div>
-        <Link href="/tariffs/new" className="evon-btn evon-btn--primary evon-btn--md">
-          <Plus size={17} />
-          Agregar tarifa
-        </Link>
       </div>
       <Card
-        title="Precios por kWh"
-        subtitle="Cada día se calcula con la tarifa vigente en esa fecha. Para un cambio de precio, agregá una nueva tarifa con su fecha de inicio."
+        title="Cargos variables por kWh"
+        subtitle="G1, G2 y G3 de EDENOR y EDESUR. No se incluyen cargos fijos."
       >
         {tariffs.length === 0 ? (
           <div className="evk-empty">
-            <p>Todavía no hay tarifas.</p>
-            <span>Agregá el precio de la distribuidora para poder calcular los cargos.</span>
-            <Link href="/tariffs/new" className="evon-btn evon-btn--primary evon-btn--md">
-              Agregar primera tarifa
-            </Link>
+            <p>Todavía no hay tarifas publicadas disponibles.</p>
+            <span>Los cálculos esperan la tarifa del mes correspondiente.</span>
           </div>
         ) : (
           <TableScroll label="Tarifas de energía">
             <table className="evk-table">
               <thead>
                 <tr>
+                  <th>Mes</th>
                   <th>Distribuidora</th>
+                  <th>Clasificación</th>
                   <th className="num">Precio ARS / kWh</th>
-                  <th>Vigente desde</th>
                   <th>Vigencia</th>
-                  <th>
-                    <span className="evk-sr-only">Acción</span>
-                  </th>
+                  <th>Fuente</th>
                 </tr>
               </thead>
               <tbody>
-                {tariffs.map((t) => (
-                  <tr key={t.id}>
-                    <td className="evk-table__uf">{t.distribuidora}</td>
-                    <td className="num evk-mono strong">$ {fmtNum(Number(t.pricePerKwh), 6)}</td>
-                    <td>{t.effectiveFrom.toLocaleDateString('es-AR', { timeZone: 'UTC' })}</td>
-                    <td>
-                      <Badge tone={current.get(t.distribuidora) === t.id ? 'success' : 'neutral'}>
-                        {current.get(t.distribuidora) === t.id
-                          ? 'Vigente hoy'
-                          : t.effectiveFrom > now
-                            ? 'Programada'
-                            : 'Anterior'}
-                      </Badge>
-                    </td>
-                    <td>
-                      <Link
-                        href={`/tariffs/${t.id}`}
-                        className="evon-btn evon-btn--secondary evon-btn--sm"
-                      >
-                        Editar tarifa
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
+                {tariffs.map((tariff) => {
+                  const month = argentinaDateKey(tariff.effectiveFrom).slice(0, 7)
+                  return (
+                    <tr key={tariff.id}>
+                      <td>{month}</td>
+                      <td className="evk-table__uf">{tariff.distribuidora}</td>
+                      <td>{tariff.classification}</td>
+                      <td className="num evk-mono strong">
+                        $ {fmtNum(Number(tariff.pricePerKwh), 3)}
+                      </td>
+                      <td>
+                        <Badge tone={month === currentMonth ? 'success' : 'neutral'}>
+                          {month === currentMonth ? 'Mes actual' : 'Anterior'}
+                        </Badge>
+                      </td>
+                      <td>
+                        <a
+                          href={tariff.sourceUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="evk-text-link"
+                        >
+                          ENRE
+                        </a>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </TableScroll>
         )}
       </Card>
       <p className="evk-note">
-        Los importes ya calculados conservan la tarifa usada en esa liquidación.
+        Las tarifas importadas y los importes ya calculados no se modifican.
       </p>
     </div>
   )

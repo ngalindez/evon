@@ -1,24 +1,23 @@
 import { Badge } from '@/components/ds/Badge'
 import { Card } from '@/components/ds/Card'
 import { TableScroll } from '@/components/panel/TableScroll'
+import { argentinaClock } from '@/lib/billing-period'
 import { fmtNum } from '@/lib/format'
 import { getBuilding, listUnitsForBuilding } from '@/server/catalog'
-import { listTariffs } from '@/server/tariffs'
+import { findBillingTariff } from '@/server/tariffs'
 import { ArrowRight, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
 export default async function BuildingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const [building, units, tariffs] = await Promise.all([
+  const now = argentinaClock(new Date())
+  const [building, units, tariff] = await Promise.all([
     getBuilding(id),
     listUnitsForBuilding(id),
-    listTariffs(),
+    findBillingTariff(now.getUTCFullYear(), now.getUTCMonth() + 1),
   ])
   if (!building) notFound()
-  const tariff = tariffs.find(
-    (t) => t.distribuidora === building.distribuidora && t.effectiveFrom <= new Date(),
-  )
   const deviceCount = units.reduce((sum, unit) => sum + unit._count.meterDevices, 0)
   return (
     <div className="evk-page">
@@ -53,13 +52,13 @@ export default async function BuildingDetailPage({ params }: { params: Promise<{
         </Link>
         <Link href="/tariffs">
           <strong>
-            Tarifa de {building.distribuidora}
+            Tarifa EDENOR G1
             <ArrowRight size={18} />
           </strong>
           <span>
             {tariff
               ? `$ ${fmtNum(Number(tariff.pricePerKwh), 6)} / kWh vigente hoy`
-              : 'Falta cargar una tarifa vigente.'}
+              : 'La tarifa de este mes aún no está disponible.'}
           </span>
         </Link>
       </div>
