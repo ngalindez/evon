@@ -113,17 +113,24 @@ model MeterDevice {
   @@map("meter_devices")
 }
 
-// Tariff: per-kWh price effective from a date, keyed by distribuidora. NOT owned by a building.
+enum TariffClassification {
+  G1
+  G2
+  G3
+}
+
 model Tariff {
-  id            String   @id @default(cuid())
-  distribuidora String
-  pricePerKwh   Decimal  @map("price_per_kwh") @db.Decimal(12, 6)
-  effectiveFrom DateTime @map("effective_from") @db.Timestamptz
+  id             String               @id @default(cuid())
+  distribuidora  String
+  classification TariffClassification
+  sourceUrl      String               @map("source_url")
+  pricePerKwh    Decimal              @map("price_per_kwh") @db.Decimal(12, 6)
+  effectiveFrom  DateTime             @map("effective_from") @db.Timestamptz
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  @@index([distribuidora, effectiveFrom])
+  @@unique([distribuidora, classification, effectiveFrom])
   @@map("tariffs")
 }
 

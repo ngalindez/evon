@@ -1,8 +1,9 @@
 import { prisma } from '@/infra/db/client'
 import { deriveStatus } from '@/server/catalog'
+import { findBillingTariff } from '@/server/tariffs'
 
 export async function getPortfolio(year: number, month: number) {
-  const [buildings, tariffs] = await Promise.all([
+  const [buildings, tariff] = await Promise.all([
     prisma.building.findMany({
       orderBy: { name: 'asc' },
       include: {
@@ -29,13 +30,8 @@ export async function getPortfolio(year: number, month: number) {
         },
       },
     }),
-    prisma.tariff.findMany({
-      where: { effectiveFrom: { lte: new Date() } },
-      select: { distribuidora: true },
-      distinct: ['distribuidora'],
-    }),
+    findBillingTariff(year, month),
   ])
-  const utilities = new Set(tariffs.map((tariff) => tariff.distribuidora))
   const now = new Date()
   return buildings.map(({ units, billingPeriods, ...building }) => {
     const devices = units.flatMap((unit) => unit.meterDevices)
@@ -46,7 +42,7 @@ export async function getPortfolio(year: number, month: number) {
       overdueCount: devices.filter(
         (device) => deriveStatus(device.samples[0]?.readAt ?? null, now) !== 'online',
       ).length,
-      hasTariff: utilities.has(building.distribuidora),
+      hasTariff: tariff !== null,
       period:
         billingPeriods.find((period) =>
           ['pending_review', 'approved', 'exported'].includes(period.status),

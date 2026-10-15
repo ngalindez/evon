@@ -6,7 +6,7 @@ const db = vi.hoisted(() => ({
   buildingFindUnique: vi.fn(),
   deviceFindMany: vi.fn(),
   unitFindMany: vi.fn(),
-  tariffFindMany: vi.fn(),
+  tariffFindUnique: vi.fn(),
   lineFindMany: vi.fn(),
   lineDeleteMany: vi.fn(),
   lineCreateMany: vi.fn(),
@@ -19,7 +19,7 @@ vi.mock('@/infra/db/client', () => ({
     building: { findUnique: db.buildingFindUnique },
     meterDevice: { findMany: db.deviceFindMany },
     unit: { findMany: db.unitFindMany },
-    tariff: { findMany: db.tariffFindMany },
+    tariff: { findUnique: db.tariffFindUnique },
     billingLine: {
       findMany: db.lineFindMany,
       deleteMany: db.lineDeleteMany,
@@ -64,12 +64,23 @@ describe('sample-derived billing', () => {
       { id: 'unit-1', label: '1 A', meterDevices: [{ id: 'device-1' }] },
     ])
     db.deviceFindMany.mockResolvedValue(devices.slice(0, 1))
-    db.tariffFindMany.mockResolvedValue([
-      { id: 'tariff-1', effectiveFrom: period.periodStart, pricePerKwh: money('100') },
-    ])
+    db.tariffFindUnique.mockResolvedValue({
+      id: 'tariff-1',
+      effectiveFrom: period.periodStart,
+      pricePerKwh: money('100'),
+    })
 
     await buildBillingLines(period.id)
 
+    expect(db.tariffFindUnique).toHaveBeenCalledWith({
+      where: {
+        distribuidora_classification_effectiveFrom: {
+          distribuidora: 'EDENOR',
+          classification: 'G1',
+          effectiveFrom: period.periodStart,
+        },
+      },
+    })
     expect(db.lineCreateMany).toHaveBeenCalledWith({
       data: [
         expect.objectContaining({
@@ -96,9 +107,11 @@ describe('sample-derived billing', () => {
       },
     ])
     db.deviceFindMany.mockResolvedValue(devices)
-    db.tariffFindMany.mockResolvedValue([
-      { id: 'tariff-1', effectiveFrom: period.periodStart, pricePerKwh: money('100') },
-    ])
+    db.tariffFindUnique.mockResolvedValue({
+      id: 'tariff-1',
+      effectiveFrom: period.periodStart,
+      pricePerKwh: money('100'),
+    })
 
     await buildBillingLines(period.id)
 
@@ -113,6 +126,17 @@ describe('sample-derived billing', () => {
         }),
       ],
     })
+  })
+
+  it('blocks a missing monthly tariff even with no devices or consumption', async () => {
+    db.unitFindMany.mockResolvedValue([])
+    db.deviceFindMany.mockResolvedValue([])
+    db.tariffFindUnique.mockResolvedValue(null)
+    await expect(buildBillingLines(period.id)).rejects.toThrow(
+      'No hay tarifa EDENOR G1 para 7/2026',
+    )
+    expect(db.lineDeleteMany).not.toHaveBeenCalled()
+    expect(db.lineCreateMany).not.toHaveBeenCalled()
   })
 
   it('does not suppress counter regressions as incomplete readings', async () => {

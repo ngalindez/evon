@@ -9,6 +9,10 @@
     {
       "path": "/api/cron/poll-samples",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/sync-tariffs",
+      "schedule": "0 5 * * *"
     }
   ]
 }

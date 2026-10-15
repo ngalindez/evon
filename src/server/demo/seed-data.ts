@@ -116,31 +116,11 @@ export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
   await prisma.meterDevice.deleteMany()
   await prisma.unit.deleteMany()
   await prisma.building.deleteMany()
-  await prisma.tariff.deleteMany()
   await prisma.buildingAdmin.deleteMany()
 
   const admin = await prisma.buildingAdmin.create({
     data: { email: 'marina@admin.evon.com.ar', name: 'Marina Gómez' },
   })
-
-  // One Tariff per distribuidora, effective from start of last year so every past period
-  // resolves it.
-  const tariffs = new Map<string, string>()
-  const distribuidoras = new Map<string, string>()
-  for (const b of BUILDINGS) {
-    if (distribuidoras.has(b.distribuidora)) continue
-    distribuidoras.set(b.distribuidora, b.pricePerKwh)
-  }
-  for (const [distribuidora, price] of distribuidoras) {
-    const t = await prisma.tariff.create({
-      data: {
-        distribuidora,
-        pricePerKwh: price,
-        effectiveFrom: new Date(Date.UTC(new Date().getUTCFullYear() - 1, 0, 1)),
-      },
-    })
-    tariffs.set(distribuidora, t.id)
-  }
 
   const now = new Date()
   const curYear = now.getUTCFullYear()
@@ -185,9 +165,8 @@ export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
     const periodCount = seed.history.length
     const oldestOffset = -(periodCount - 1)
     const counters = units.map(() => ZERO)
-    const tariffId = tariffs.get(seed.distribuidora)
+    const tariffId = `demo-${building.id}`
     const price = money(seed.pricePerKwh)
-    if (!tariffId) throw new Error(`Missing tariff for ${seed.distribuidora}`)
 
     for (let i = 0; i < periodCount; i += 1) {
       const offset = oldestOffset + i

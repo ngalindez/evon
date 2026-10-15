@@ -1,9 +1,11 @@
 import type { Prisma } from '@prisma/client'
 
 import { prisma } from '@/infra/db/client'
-import { ZERO, money } from '@/lib/money'
+import { BillingPeriodError } from '@/lib/billing-period'
+import { ZERO } from '@/lib/money'
 import { derivePeriodConsumption } from '@/server/metering'
 import { priceDailyConsumption } from '@/server/pricing'
+import { findBillingTariff } from '@/server/tariffs'
 
 export * from './review'
 export * from './approve'
@@ -14,25 +16,21 @@ export * from './history'
 export async function buildBillingLines(periodId: string): Promise<void> {
   const period = await prisma.billingPeriod.findUnique({
     where: { id: periodId },
-    include: { building: true },
   })
   if (!period) throw new Error(`BillingPeriod ${periodId} no existe`)
 
-  const [units, consumptions, tariffs] = await Promise.all([
+  const [units, consumptions, tariff] = await Promise.all([
     prisma.unit.findMany({
       where: { buildingId: period.buildingId },
       include: { meterDevices: { select: { id: true, providerDeviceId: true } } },
       orderBy: { label: 'asc' },
     }),
     derivePeriodConsumption(period, { errorPolicy: 'omit-missing-readings' }),
-    prisma.tariff.findMany({
-      where: {
-        distribuidora: period.building.distribuidora,
-        effectiveFrom: { lt: period.periodEnd },
-      },
-      orderBy: { effectiveFrom: 'asc' },
-    }),
+    findBillingTariff(period.year, period.month),
   ])
+
+  if (!tariff)
+    throw new BillingPeriodError(`No hay tarifa EDENOR G1 para ${period.month}/${period.year}`)
 
   const unitByDevice = new Map(
     units.flatMap((unit) => unit.meterDevices.map((device) => [device.id, unit.id] as const)),
@@ -49,11 +47,6 @@ export async function buildBillingLines(periodId: string): Promise<void> {
     daysByUnit.set(unitId, unitDays)
   }
 
-  const tariffInputs = tariffs.map((tariff) => ({
-    id: tariff.id,
-    effectiveFrom: tariff.effectiveFrom,
-    pricePerKwh: money(tariff.pricePerKwh),
-  }))
   const lines = units.map((unit) => {
     const incompleteDevices = unit.meterDevices.filter(
       (device) => !completeDeviceIds.has(device.id),
@@ -62,7 +55,7 @@ export async function buildBillingLines(periodId: string): Promise<void> {
     const days = [...(unitDays?.entries() ?? [])]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([date, kwh]) => ({ date, kwh }))
-    const priced = priceDailyConsumption(days, tariffInputs)
+    const priced = priceDailyConsumption(days, tariff)
     return {
       periodId,
       unitId: unit.id,

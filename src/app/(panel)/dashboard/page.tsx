@@ -205,8 +205,8 @@ export default async function DashboardPage() {
                           <Badge tone="neutral">Sin liquidación</Badge>
                         )}
                         {!building.hasTariff && (
-                          <Link href="/tariffs/new" className="evk-cell-note evk-text-link">
-                            Agregar tarifa {building.distribuidora}
+                          <Link href="/tariffs" className="evk-cell-note evk-text-link">
+                            Tarifa EDENOR G1 del mes no disponible
                           </Link>
                         )}
                       </td>
