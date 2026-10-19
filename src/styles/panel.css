@@ -498,6 +498,7 @@
   text-decoration: none;
 }
 .evk-text-link {
+  cursor: pointer;
   text-decoration: underline;
   color: var(--text-brand);
   font-size: var(--text-sm);
@@ -542,10 +543,10 @@
 }
 .evk-filters > .evk-check {
   flex: 0 1 auto;
-  align-self: center;
+  min-height: 42px;
 }
-.evk-filters > a {
-  align-self: center;
+.evk-filters > button {
+  min-height: 42px;
 }
 .evk-filters label,
 .evk-form label {
@@ -554,6 +555,22 @@
   gap: 8px;
   font-size: 13px;
   font-weight: 600;
+}
+.evk-filters .evon-input,
+.evk-filters .evon-select {
+  flex: none;
+  height: 42px;
+}
+.evk-filters .evon-input {
+  padding: 9px 12px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+  box-shadow: var(--shadow-inset);
+}
+.evk-filters .evon-input:focus {
+  border-color: var(--brand);
+  box-shadow: var(--focus-ring);
 }
 .evk-filters .evon-input,
 .evk-form .evon-input {
