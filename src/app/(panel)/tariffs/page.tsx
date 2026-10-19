@@ -2,7 +2,7 @@ import { Badge } from '@/components/ds/Badge'
 import { Card } from '@/components/ds/Card'
 import { TableScroll } from '@/components/panel/TableScroll'
 import { argentinaDateKey } from '@/lib/billing-period'
-import { fmtNum } from '@/lib/format'
+import { fmtMoney } from '@/lib/format'
 import { currentMonthKey } from '@/lib/panel'
 import { listTariffs } from '@/server/tariffs'
 
@@ -52,7 +52,7 @@ export default async function TariffsPage() {
                       <td className="evk-table__uf">{tariff.distribuidora}</td>
                       <td>{tariff.classification}</td>
                       <td className="num evk-mono strong">
-                        $ {fmtNum(Number(tariff.pricePerKwh), 3)}
+                        {fmtMoney(Number(tariff.pricePerKwh))}
                       </td>
                       <td>
                         <Badge tone={month === currentMonth ? 'success' : 'neutral'}>
