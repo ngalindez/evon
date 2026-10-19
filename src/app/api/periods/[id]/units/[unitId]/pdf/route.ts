@@ -29,7 +29,7 @@ export async function GET(
     buildingName: line.period.building.name,
     unitLabel: line.unit.label,
     periodLabel: billingCoverage(line.period),
-    kwh: line.kwh.toFixed(3),
+    kwh: line.kwh.toString(),
     amount: line.amount.toFixed(2),
   })
   return new NextResponse(Buffer.from(pdf), {

@@ -1,3 +1,4 @@
+import { money } from '@/lib/money'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 
 export interface UnitPdfInput {
@@ -29,7 +30,7 @@ export async function generateUnitPdf(input: UnitPdfInput): Promise<Uint8Array> 
   const rows = [
     ['Unidad', input.unitLabel],
     ['Período', input.periodLabel],
-    ['Consumo', `${input.kwh} kWh`],
+    ['Consumo', `${money(input.kwh).toFixed(2)} kWh`],
     ['Total', `$ ${input.amount}`],
   ]
   rows.forEach(([label, value], index) => {

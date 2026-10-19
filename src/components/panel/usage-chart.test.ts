@@ -5,7 +5,7 @@ it('shows decimals only when needed', () => {
   expect(formatChartNumber(50)).toBe('50')
   expect(formatChartNumber(0)).toBe('0')
   expect(formatChartNumber(50.25)).toBe('50,25')
-  expect(formatChartNumber(0.125)).toBe('0,125')
+  expect(formatChartNumber(0.125)).toBe('0,13')
   expect(formatChartNumber(50000)).toBe('50.000')
 })
 

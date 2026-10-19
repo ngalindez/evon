@@ -209,7 +209,7 @@ export function PeriodReviewScreen({
             <Stat label="Total para expensas · ARS" value={fmtMoney(Number(totals.amount))} mono />
           </Card>
           <Card padded>
-            <Stat label="Consumo liquidado" value={fmtNum(Number(totals.kwh), 3)} unit="kWh" />
+            <Stat label="Consumo liquidado" value={fmtNum(Number(totals.kwh), 2)} unit="kWh" />
           </Card>
           <Card padded>
             <Stat
@@ -270,7 +270,7 @@ export function PeriodReviewScreen({
                     </span>
                   </td>
                   <td className="num evk-mono">
-                    {calculated && row.kwh != null ? fmtNum(Number(row.kwh), 3) : '—'}
+                    {calculated && row.kwh != null ? fmtNum(Number(row.kwh), 2) : '—'}
                   </td>
                   <td className="num evk-mono strong">
                     {calculated && row.amount != null ? fmtMoney(Number(row.amount)) : '—'}
@@ -334,7 +334,7 @@ export function PeriodReviewScreen({
                             {row.dailyBreakdown.map((day) => (
                               <tr key={day.date}>
                                 <td>{day.date}</td>
-                                <td>{fmtNum(Number(day.kwh), 3)}</td>
+                                <td>{fmtNum(Number(day.kwh), 2)}</td>
                                 <td>{fmtNum(Number(day.pricePerKwh), 6)}</td>
                                 <td>{fmtNum(Number(day.subtotal), 6)}</td>
                               </tr>
@@ -361,7 +361,7 @@ export function PeriodReviewScreen({
               <tfoot>
                 <tr>
                   <td>Total de la liquidación</td>
-                  <td className="num evk-mono">{fmtNum(Number(totals.kwh), 3)}</td>
+                  <td className="num evk-mono">{fmtNum(Number(totals.kwh), 2)}</td>
                   <td className="num evk-mono">{fmtMoney(Number(totals.amount))}</td>
                   <td colSpan={2} />
                 </tr>
