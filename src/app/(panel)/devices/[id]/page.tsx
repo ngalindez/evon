@@ -95,7 +95,7 @@ export default async function DeviceDetailPage({ params }: { params: Promise<{ i
           <div className="evon-stat">
             <div className="evon-stat__label">Contador acumulado</div>
             <div className="evon-stat__value evon-stat__value--mono">
-              {latest ? fmtNum(Number(latest.counterKwh), 3) : '—'}
+              {latest ? fmtNum(Number(latest.counterKwh), 2) : '—'}
               {latest && <span className="unit">kWh</span>}
             </div>
             <div className="evon-stat__foot">

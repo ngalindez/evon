@@ -132,7 +132,7 @@ export function DevicesList({
                     <td className="num evk-mono">
                       {d.lastCounterKwh == null
                         ? '—'
-                        : `${fmtNum(Number(d.lastCounterKwh), 3)} kWh`}
+                        : `${fmtNum(Number(d.lastCounterKwh), 2)} kWh`}
                     </td>
                     <td>
                       <Link

@@ -157,7 +157,7 @@ export function PeriodsList({
                     </td>
                     <td className="num">{p.lineCount}</td>
                     <td className="num evk-mono">
-                      {p.lineCount ? `${fmtNum(Number(p.totalKwh), 3)} kWh` : '—'}
+                      {p.lineCount ? `${fmtNum(Number(p.totalKwh), 2)} kWh` : '—'}
                     </td>
                     <td className="num evk-mono strong">
                       {p.lineCount ? fmtMoney(Number(p.totalImporte)) : '—'}

@@ -1,5 +1,5 @@
 export function formatChartNumber(value: number): string {
-  return value.toLocaleString('es-AR', { maximumFractionDigits: 3 })
+  return value.toLocaleString('es-AR', { maximumFractionDigits: 2 })
 }
 
 export function chartTicks(count: number, width: number): number[] {
