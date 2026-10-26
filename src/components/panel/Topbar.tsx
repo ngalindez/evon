@@ -23,7 +23,6 @@ export function Topbar() {
         <span aria-hidden="true">/</span>
         <span>{section}</span>
       </nav>
-      <span className="evk-sync">Consumos de carga eléctrica · ARS</span>
     </header>
   )
 }
