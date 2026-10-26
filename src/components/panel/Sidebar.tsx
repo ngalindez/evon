@@ -54,13 +54,6 @@ export function Sidebar() {
           )
         })}
       </nav>
-      <div className="evk-sidebar__foot">
-        <p className="evk-sidebar__note">
-          La carga eléctrica,
-          <br />
-          lista para tus expensas.
-        </p>
-      </div>
     </aside>
   )
 }

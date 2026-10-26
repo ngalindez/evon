@@ -104,13 +104,6 @@
   justify-content: center;
   padding: 0 5px;
 }
-.evk-sidebar__foot {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  padding-top: 12px;
-}
 
 .evk-main {
   flex: 1;
@@ -130,13 +123,6 @@
   justify-content: space-between;
   padding: 0 38px;
   gap: 26px;
-}
-.evk-sync {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: var(--text-xs);
-  color: var(--text-tertiary);
 }
 
 .evk-scroll {
@@ -444,9 +430,6 @@
   .evk-nav__badge {
     margin-left: 0;
   }
-  .evk-sidebar__foot {
-    display: none;
-  }
   .evk-topbar {
     height: var(--topbar-height);
     padding: 0 16px;
@@ -487,12 +470,6 @@
 .evk-breadcrumb a {
   color: var(--text-secondary);
   text-decoration: none;
-}
-.evk-sidebar__note {
-  font-size: 13px;
-  line-height: 1.7;
-  color: rgba(255, 255, 255, 0.65);
-  padding: 0 12px;
 }
 .evk-sidebar__brand {
   text-decoration: none;
@@ -830,9 +807,6 @@
   }
   .evk-topbar {
     height: 48px;
-  }
-  .evk-topbar .evk-sync {
-    display: none;
   }
   .evk-stats--three {
     grid-template-columns: 1fr;
