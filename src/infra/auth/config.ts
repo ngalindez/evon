@@ -1,36 +1,27 @@
 import NextAuth from 'next-auth'
 import Credentials from 'next-auth/providers/credentials'
+import { authenticateCredentials } from './credentials'
 
-/**
- * Auth.js (next-auth v5) configuration for the building-admin panel.
- *
- * Plain English: this sets up a username/password login that keeps you signed in via an
- * httpOnly cookie. The actual password check is not written yet — that depends on how we
- * decide to store and hash `building_admins` credentials. Everything around it (session
- * strategy, the login page, the helpers in session.ts, the middleware) is wired so that
- * implementing one function later flips auth on.
- *
- * AUTH_SECRET is read from the environment automatically by next-auth (see env.ts).
- */
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  // httpOnly cookie session backed by a signed JWT (no session table needed).
-  session: { strategy: 'jwt' },
-  // Required when running outside Vercel/dev so next-auth trusts the Host header.
+  session: { strategy: 'jwt', maxAge: 8 * 60 * 60 },
   trustHost: true,
-  pages: {
-    signIn: '/login',
-  },
+  pages: { signIn: '/login' },
   providers: [
-    Credentials({
-      credentials: {
-        email: {},
-        password: {},
-      },
-      authorize: async (_credentials) => {
-        // TODO(evon): verify the building admin's email+password against building_admins.
-        // Credential storage/hashing is undecided — see CLAUDE.md "Auth".
-        return null
-      },
-    }),
+    Credentials({ credentials: { email: {}, password: {} }, authorize: authenticateCredentials }),
   ],
+  callbacks: {
+    jwt({ token, user }) {
+      if (user) {
+        token.sub = user.id
+        token.credentialVersion = user.credentialVersion
+      }
+      return token
+    },
+    session({ session, token }) {
+      session.user.id = token.sub ?? ''
+      session.user.credentialVersion =
+        typeof token.credentialVersion === 'string' ? token.credentialVersion : ''
+      return session
+    },
+  },
 })

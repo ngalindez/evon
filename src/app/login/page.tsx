@@ -1,11 +1,18 @@
+import { Card } from '@/components/ds/Card'
+import { getBuildingAdmin } from '@/infra/auth/session'
 import { redirect } from 'next/navigation'
+import { LoginForm } from './form'
 
-/**
- * Login is disabled until auth is wired. Anything that lands here just bounces to the panel.
- *
- * TODO(evon): restore the credential form (the previous version is in git history) once
- * authorize() + the authorized() middleware callback are implemented (CLAUDE.md "Auth").
- */
-export default function LoginPage() {
-  redirect('/dashboard')
+export const dynamic = 'force-dynamic'
+
+export default async function LoginPage() {
+  if (await getBuildingAdmin()) redirect('/dashboard')
+  return (
+    <main className="evk-page" style={{ maxWidth: 440, margin: '10vh auto', padding: 24 }}>
+      <h1 className="evk-h1">Ingresá a Evon</h1>
+      <Card padded>
+        <LoginForm />
+      </Card>
+    </main>
+  )
 }

@@ -51,6 +51,7 @@ export function Input({
           id={inputId}
           className={['evon-input', mono ? 'evon-input--mono' : ''].filter(Boolean).join(' ')}
           disabled={disabled}
+          required={required}
           aria-invalid={!!error}
           {...rest}
         />

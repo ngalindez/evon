@@ -1,3 +1,7 @@
+vi.mock('@/infra/auth/session', () => ({
+  requireBuildingAdmin: vi.fn(async () => ({ id: 'admin-a' })),
+  getBuildingAdmin: vi.fn(async () => ({ id: 'admin-a' })),
+}))
 import { money } from '@/lib/money'
 import { currentMonthKey, monthSchema, reviewHref } from '@/lib/panel'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -73,7 +77,10 @@ it('preserves filters, zero-charge units, warnings and exact decimal totals in t
   ])
   const filters = { buildingId: 'b', year: 2026, month: 9, status: 'pending_review' as const }
   const [row] = await listPeriodHistory(filters)
-  expect(db.periods.mock.calls[0][0].where).toEqual(filters)
+  expect(db.periods.mock.calls[0][0].where).toEqual({
+    ...filters,
+    building: { buildingAdminId: 'admin-a' },
+  })
   expect(row).toMatchObject({ lineCount: 3, warningCount: 1 })
   expect(row.totalImporte.toString()).toBe('0.3')
   expect(row.totalKwh.toString()).toBe('0.3')

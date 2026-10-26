@@ -1,12 +1,14 @@
 import { Badge } from '@/components/ds/Badge'
 import { Card } from '@/components/ds/Card'
 import { TableScroll } from '@/components/panel/TableScroll'
+import { requireBuildingAdmin } from '@/infra/auth/session'
 import { argentinaDateKey } from '@/lib/billing-period'
 import { fmtMoney } from '@/lib/format'
 import { currentMonthKey } from '@/lib/panel'
 import { listTariffs } from '@/server/tariffs'
 
 export default async function TariffsPage() {
+  await requireBuildingAdmin()
   const tariffs = await listTariffs()
   const currentMonth = currentMonthKey()
   return (

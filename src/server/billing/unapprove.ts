@@ -1,3 +1,4 @@
+import { requireBuildingAdmin } from '@/infra/auth/session'
 import type { BillingPeriod, PeriodStatus } from '@prisma/client'
 
 import { prisma } from '@/infra/db/client'
@@ -31,10 +32,11 @@ export type UnapproveResult = {
 
 export async function unapprovePeriod(input: UnapproveInput): Promise<UnapproveResult> {
   const { buildingId, periodId } = input
+  const { id: buildingAdminId } = await requireBuildingAdmin()
 
   return prisma.$transaction(async (tx) => {
     const period = await tx.billingPeriod.findUnique({
-      where: { id: periodId, buildingId },
+      where: { id: periodId, buildingId, building: { buildingAdminId } },
     })
     if (!period) {
       throw new UnapproveError('No hay período para deshacer')

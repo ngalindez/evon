@@ -1,3 +1,4 @@
+import { getBuildingAdmin } from '@/infra/auth/session'
 import { prisma } from '@/infra/db/client'
 import { billingCoverage } from '@/lib/billing-period'
 import { generateUnitPdf } from '@/server/output/pdf'
@@ -10,12 +11,18 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string; unitId: string }> },
 ) {
+  const admin = await getBuildingAdmin()
+  if (!admin) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   const parsed = paramsSchema.safeParse(await context.params)
   if (!parsed.success)
     return NextResponse.json({ error: 'Liquidación o unidad inválida.' }, { status: 400 })
   const { id: periodId, unitId } = parsed.data
   const line = await prisma.billingLine.findUnique({
-    where: { periodId_unitId: { periodId, unitId } },
+    where: {
+      periodId_unitId: { periodId, unitId },
+      period: { building: { buildingAdminId: admin.id } },
+      unit: { building: { buildingAdminId: admin.id } },
+    },
     include: { unit: true, period: { include: { building: true } } },
   })
   if (!line)

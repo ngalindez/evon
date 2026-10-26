@@ -3,7 +3,7 @@
 // money/kWh/price as NUMERIC (never float). Money handled in code as Prisma.Decimal (ADR 0002).
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
   previewFeatures = ["partialIndexes"]
 }
 
@@ -31,14 +31,13 @@ enum PeriodStatus {
 // Building admin (es: administrador): Evon's paying customer and the tenant root.
 // For the MVP one row = one customer = one login.
 model BuildingAdmin {
-  id    String @id @default(cuid())
-  email String @unique
-  name  String
-  // TODO(evon): credential storage/hashing is undecided — see CLAUDE.md "Auth" and the
-  // authorize() stub in src/infra/auth/config.ts. Nullable until that lands.
+  id           String  @id @default(cuid())
+  email        String  @unique
+  name         String
   passwordHash String? @map("password_hash")
 
-  buildings Building[]
+  buildings           Building[]
+  deviceRegistrations MeterDeviceRegistration[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -52,15 +51,15 @@ model Building {
   buildingAdminId String        @map("building_admin_id")
   buildingAdmin   BuildingAdmin @relation(fields: [buildingAdminId], references: [id], onDelete: Cascade)
 
-  name    String
-  address String?
+  name          String
+  address       String?
   // Electricity utility (EDESUR / EDENOR). Free string, not an enum, to avoid a migration when
   // a new distribuidora appears. See CONTEXT.md.
   distribuidora String
   // Export profile key for this building's expensas software. MVP only ships "generic".
   // TODO(evon): per-software CSV profiles — see CLAUDE.md "CSV format".
-  exportProfile String @default("generic") @map("export_profile")
-  timezone      String @default("America/Argentina/Buenos_Aires")
+  exportProfile String  @default("generic") @map("export_profile")
+  timezone      String  @default("America/Argentina/Buenos_Aires")
 
   units          Unit[]
   billingPeriods BillingPeriod[]
@@ -78,8 +77,8 @@ model Unit {
   buildingId String   @map("building_id")
   building   Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
 
-  label     String // e.g. "Cochera 12"
-  ownerName String? @map("owner_name")
+  label       String // e.g. "Cochera 12"
+  ownerName   String? @map("owner_name")
   // Identifier of this unit in the admin's expensas software, used to match CSV rows.
   // TODO(evon): confirm the matching key with the pilot — see CLAUDE.md "CSV format".
   externalRef String? @map("external_ref")
@@ -178,7 +177,7 @@ model MeterSample {
 
   // Cumulative lifetime counter as kWh (e.g. Tuya total_forward_energy / 100). Monotonic except
   // on a device-side counter reset — delta math clamps that case.
-  counterKwh Decimal @map("counter_kwh") @db.Decimal(14, 3)
+  counterKwh Decimal  @map("counter_kwh") @db.Decimal(14, 3)
   // The cloud's raw response, verbatim, for traceability.
   rawPayload Json     @map("raw_payload")
   readAt     DateTime @map("read_at") @db.Timestamptz
@@ -198,8 +197,8 @@ model BillingLine {
   unit     Unit          @relation(fields: [unitId], references: [id], onDelete: Cascade)
 
   // TODO(evon): final concept wording per the pilot's statement.
-  concept String  @default("Carga vehiculo electrico")
-  kwh     Decimal @db.Decimal(12, 3)
+  concept          String  @default("Carga vehiculo electrico")
+  kwh              Decimal @db.Decimal(12, 3)
   // Final per-unit total: rounded HALF_UP to 2dp (the ONLY rounding step). See CLAUDE.md.
   amount           Decimal @db.Decimal(12, 2)
   pricingBreakdown Json    @map("pricing_breakdown")
@@ -232,4 +231,22 @@ model OutputFile {
 
   @@index([periodId])
   @@map("output_files")
+}
+
+model LoginAttempt {
+  key       String   @id
+  attempts  Int
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+
+  @@index([expiresAt])
+  @@map("login_attempts")
+}
+
+model MeterDeviceRegistration {
+  providerDeviceId String        @id @map("provider_device_id")
+  buildingAdminId  String        @map("building_admin_id")
+  buildingAdmin    BuildingAdmin @relation(fields: [buildingAdminId], references: [id], onDelete: Cascade)
+
+  @@index([buildingAdminId])
+  @@map("meter_device_registrations")
 }

@@ -1,3 +1,5 @@
+const identity = vi.hoisted(() => ({ id: '' }))
+vi.mock('@/infra/auth/session', () => ({ requireBuildingAdmin: async () => identity }))
 import { randomUUID } from 'node:crypto'
 import { prisma } from '@/infra/db/client'
 import { sendPeriodReadyEmail } from '@/infra/notifications/email'
@@ -29,6 +31,7 @@ async function fixture() {
   const admin = await prisma.buildingAdmin.create({
     data: { name: 'Rollup test', email: `${randomUUID()}@example.test` },
   })
+  identity.id = admin.id
   adminIds.push(admin.id)
   const building = await prisma.building.create({
     data: { name: 'Rollup test', buildingAdminId: admin.id, distribuidora: `test-${admin.id}` },
@@ -126,9 +129,9 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
     expect(putObject).not.toHaveBeenCalled()
     expect(sendPeriodReadyEmail).not.toHaveBeenCalled()
     expect(await prisma.outputFile.count({ where: { periodId: partial.id } })).toBe(0)
-    const csv = await buildCsvForPeriod(partial.id)
+    const csv = await buildCsvForPeriod(partial.id, identity.id)
     expect(csv.body).toContain('unidad,monto,kwh,fecha_inicio,fecha_fin\n')
-    expect(csv.body).toContain(',1400,14,2026-09-01,2026-09-14')
+    expect(csv.body).toContain(',1400,14.00,2026-09-01,2026-09-14')
     await expect(
       unapprovePeriod({ buildingId: building.id, periodId: partial.id }),
     ).rejects.toThrow('parciales')
@@ -159,8 +162,10 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
     await expect(
       findSelectedPeriod('another-building', { year: 2026, month: 9 }, partial.id),
     ).rejects.toThrow('no pertenece')
-    expect((await buildCsvForPeriod(monthly.id)).body).toContain(',3000,30,2026-09-01,2026-09-30')
-    expect(await buildCsvForPeriod(partial.id)).toEqual(csv)
+    expect((await buildCsvForPeriod(monthly.id, identity.id)).body).toContain(
+      ',3000,30.00,2026-09-01,2026-09-30',
+    )
+    expect(await buildCsvForPeriod(partial.id, identity.id)).toEqual(csv)
     expect((await runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron')).id).toBe(monthly.id)
     expect(
       (await approvePeriod({ buildingId: building.id, periodId: monthly.id })).period.status,

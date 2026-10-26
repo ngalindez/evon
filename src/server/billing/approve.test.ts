@@ -1,3 +1,8 @@
+vi.mock('@/infra/auth/session', () => ({
+  requireBuildingAdmin: vi.fn(async () => ({ id: 'admin-a' })),
+  getBuildingAdmin: vi.fn(async () => ({ id: 'admin-a' })),
+}))
+import { vi } from 'vitest'
 import { describe, expect, it } from 'vitest'
 
 import { ApproveError, assertCanApprove } from './approve'

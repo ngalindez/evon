@@ -1,3 +1,4 @@
+import { requireBuildingAdmin } from '@/infra/auth/session'
 import type { BillingPeriod, Building } from '@prisma/client'
 import { z } from 'zod'
 
@@ -76,7 +77,9 @@ export async function getPeriodReview(
   })(),
   periodId?: string,
 ): Promise<PeriodReview> {
-  const building = await prisma.building.findUnique({ where: { id: buildingId } })
+  const building = await prisma.building.findUnique({
+    where: { id: buildingId, buildingAdminId: (await requireBuildingAdmin()).id },
+  })
   if (!building) throw new Error(`Building ${buildingId} not found`)
 
   const period = await findSelectedPeriod(buildingId, selected, periodId)

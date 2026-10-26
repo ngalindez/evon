@@ -1,4 +1,5 @@
-import type { BillingPeriod, MeterSample, Prisma } from '@prisma/client'
+import { requireBuildingAdmin } from '@/infra/auth/session'
+import type { BillingPeriod, MeterDevice, MeterSample, Prisma } from '@prisma/client'
 
 import { TuyaConnector } from '@/connectors/tuya/tuya-connector'
 import { prisma } from '@/infra/db/client'
@@ -18,22 +19,30 @@ import type { ConsumptionWindow } from '@/lib/types'
 /**
  * Read a device's current cumulative counter and persist it as a MeterSample.
  *
- * Shared by the "Leer ahora" button, the auto-read at device setup (baseline), and the daily
- * poll cron. Returns the stored sample.
+ * Used by manual reads and device setup after verifying administrator ownership.
  */
 export async function readDeviceCounter(deviceId: string): Promise<MeterSample> {
   const device = await prisma.meterDevice.findUnique({
-    where: { id: deviceId },
+    where: {
+      id: deviceId,
+      unit: { building: { buildingAdminId: (await requireBuildingAdmin()).id } },
+    },
   })
   if (!device) throw new Error(`Dispositivo ${deviceId} no encontrado.`)
 
+  return persistDeviceCounter(device)
+}
+
+async function persistDeviceCounter(
+  device: Pick<MeterDevice, 'id' | 'providerDeviceId'>,
+): Promise<MeterSample> {
   const connector = new TuyaConnector()
   await connector.authenticate()
   const reading = await connector.readCounter(device.providerDeviceId)
 
   return prisma.meterSample.create({
     data: {
-      deviceId,
+      deviceId: device.id,
       counterKwh: reading.counterKwh,
       rawPayload: reading.raw as Prisma.InputJsonValue,
       readAt: reading.readAt,
@@ -42,8 +51,14 @@ export async function readDeviceCounter(deviceId: string): Promise<MeterSample> 
 }
 
 /** The most recent sample for a device, or null if it has never been read. */
-export function getLatestSample(deviceId: string): Promise<MeterSample | null> {
-  return prisma.meterSample.findFirst({ where: { deviceId }, orderBy: { readAt: 'desc' } })
+export async function getLatestSample(deviceId: string): Promise<MeterSample | null> {
+  return prisma.meterSample.findFirst({
+    where: {
+      deviceId,
+      device: { unit: { building: { buildingAdminId: (await requireBuildingAdmin()).id } } },
+    },
+    orderBy: { readAt: 'desc' },
+  })
 }
 
 /**
@@ -52,13 +67,15 @@ export function getLatestSample(deviceId: string): Promise<MeterSample | null> {
  * One failure (offline breaker, bad creds) doesn't stop the others — it's logged and counted.
  */
 export async function pollAllDevices(): Promise<{ total: number; ok: number; failed: number }> {
-  const devices = await prisma.meterDevice.findMany({ select: { id: true } })
+  const devices = await prisma.meterDevice.findMany({
+    select: { id: true, providerDeviceId: true },
+  })
   let ok = 0
   let failed = 0
   // ponytail: sequential loop. Parallelize / batch by connection if device count grows large.
   for (const d of devices) {
     try {
-      await readDeviceCounter(d.id)
+      await persistDeviceCounter(d)
       ok++
     } catch (err) {
       failed++
@@ -74,9 +91,9 @@ export async function pollAllDevices(): Promise<{ total: number; ok: number; fai
 export async function readBuildingCounters(buildingId: string): Promise<void> {
   const devices = await prisma.meterDevice.findMany({
     where: { unit: { buildingId } },
-    select: { id: true },
+    select: { id: true, providerDeviceId: true },
   })
-  for (const device of devices) await readDeviceCounter(device.id)
+  for (const device of devices) await persistDeviceCounter(device)
 }
 
 export type Granularity = 'day' | 'week' | 'month'
@@ -226,7 +243,10 @@ export async function getUsageSeries(
   granularity: Granularity,
 ): Promise<UsageBucket[]> {
   const samples = await prisma.meterSample.findMany({
-    where: { deviceId },
+    where: {
+      deviceId,
+      device: { unit: { building: { buildingAdminId: (await requireBuildingAdmin()).id } } },
+    },
     orderBy: { readAt: 'asc' },
     select: { counterKwh: true, readAt: true },
   })

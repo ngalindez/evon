@@ -150,6 +150,9 @@ export async function seedDemoData(prisma: PrismaClient): Promise<SeedSummary> {
           externalRef: u.externalRef ?? u.label.replace(/\W+/g, '-').toLowerCase(),
         },
       })
+      await prisma.meterDeviceRegistration.create({
+        data: { providerDeviceId: u.providerDeviceId, buildingAdminId: admin.id },
+      })
       const device = await prisma.meterDevice.create({
         data: {
           unitId: unit.id,

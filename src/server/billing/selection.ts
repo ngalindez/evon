@@ -1,3 +1,4 @@
+import { requireBuildingAdmin } from '@/infra/auth/session'
 import { prisma } from '@/infra/db/client'
 
 export async function findSelectedPeriod(
@@ -5,7 +6,12 @@ export async function findSelectedPeriod(
   selected: { year: number; month: number },
   periodId?: string,
 ) {
-  const where = { buildingId, year: selected.year, month: selected.month }
+  const where = {
+    buildingId,
+    building: { buildingAdminId: (await requireBuildingAdmin()).id },
+    year: selected.year,
+    month: selected.month,
+  }
   if (periodId) {
     const period = await prisma.billingPeriod.findFirst({ where: { ...where, id: periodId } })
     if (!period) throw new Error('El período no pertenece al consorcio y mes seleccionados')

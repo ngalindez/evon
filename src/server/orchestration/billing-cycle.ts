@@ -1,3 +1,4 @@
+import { getBuilding } from '@/server/catalog'
 import { type BillingPeriod, type PeriodStatus, Prisma } from '@prisma/client'
 
 import { prisma } from '@/infra/db/client'
@@ -80,6 +81,8 @@ export async function runMonthlyCloseForBuilding(
   month: number,
   trigger: 'admin' | 'cron',
 ): Promise<BillingPeriod> {
+  if (trigger === 'admin' && !(await getBuilding(buildingId)))
+    throw new BillingPeriodError('Consorcio no encontrado')
   const now = new Date()
   const window = availableBillingWindow(year, month, now)
   if (trigger === 'cron' && window.to.getTime() !== billingPeriodWindow(year, month).to.getTime()) {

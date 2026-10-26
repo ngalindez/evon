@@ -24,7 +24,7 @@ export async function generatePeriodArtifacts(periodId: string): Promise<PeriodA
     throw new Error('El período todavía no tiene cargos calculados')
   }
 
-  const csv = await buildCsvForPeriod(periodId)
+  const csv = await buildCsvForPeriod(periodId, period.building.buildingAdminId)
   const prefix = `periods/${period.id}`
   const csvKey = `${prefix}/${csv.filename}`
   await putObject(csvKey, Buffer.from(csv.body, 'utf8'), 'text/csv; charset=utf-8')

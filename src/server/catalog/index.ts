@@ -1,55 +1,36 @@
+import { requireBuildingAdmin } from '@/infra/auth/session'
 import type { Building } from '@prisma/client'
 
 import type { DeviceStatus } from '@/components/ds/StatusDot'
 import { prisma } from '@/infra/db/client'
 
-/**
- * Catalog: configuration browsing for the admin panel.
- *
- * Plain English: this is the read side of "what does this Building admin have set up" — their
- * Buildings and the Units inside each one. The panel calls these to render the configuration
- * screens. Writes (create/update) come later.
- */
-
-export function listBuildings(buildingAdminId?: string): Promise<Building[]> {
+export async function listBuildings(): Promise<Building[]> {
+  const { id: buildingAdminId } = await requireBuildingAdmin()
   return prisma.building.findMany({
     where: { buildingAdminId },
     orderBy: { name: 'asc' },
   })
 }
 
-/** All Units in one Building, ordered by label (e.g. "Cochera 12"). */
-export function listUnits(buildingId: string) {
+export async function listUnits(buildingId: string) {
   return prisma.unit.findMany({
-    where: { buildingId },
+    where: { buildingId, building: { buildingAdminId: (await requireBuildingAdmin()).id } },
     orderBy: { label: 'asc' },
   })
 }
 
-/** A MeterDevice row with its Unit and most recent counter sample. */
 export type DeviceRow = {
-  /** MeterDevice id. */
   id: string
-  /** Unit label (e.g. "3.º B"). */
   uf: string
   buildingId: string
   buildingName: string
   label: string | null
-  /** Tuya device id. */
   providerDeviceId: string
   status: DeviceStatus
-  /** Latest cumulative counter (kWh) as a string, or null if never read. */
   lastCounterKwh: string | null
-  /** When the latest sample was taken, or null. */
   lastReadAt: Date | null
 }
 
-/**
- * Derive a coarse on/idle/offline state from the latest sample recency.
- *
- * No "live ping" channel exists — we only know about persisted samples — so we treat a device
- * with a sub-24h sample as online, 1-7d as idle, and anything older (or never read) as offline.
- */
 export function deriveStatus(readAt: Date | null, now: Date): DeviceStatus {
   if (!readAt) return 'offline'
   const ageMs = now.getTime() - readAt.getTime()
@@ -64,7 +45,9 @@ export async function listDeviceRows(
   now: Date = new Date(),
 ): Promise<DeviceRow[]> {
   const devices = await prisma.meterDevice.findMany({
-    where: { unit: { buildingId } },
+    where: {
+      unit: { buildingId, building: { buildingAdminId: (await requireBuildingAdmin()).id } },
+    },
     include: {
       unit: { select: { label: true, buildingId: true, building: { select: { name: true } } } },
       samples: { orderBy: { readAt: 'desc' }, take: 1 },
@@ -88,7 +71,6 @@ export async function listDeviceRows(
   })
 }
 
-/** Input shape for create/update of a Building. */
 export type BuildingInput = {
   name: string
   address?: string | null
@@ -97,30 +79,14 @@ export type BuildingInput = {
   timezone?: string
 }
 
-/**
- * Resolve the BuildingAdmin that owns new records.
- *
- * Plain English: auth isn't wired yet, so creates need to point at *someone*. The seeded admin
- * (the only row) takes ownership. Throws if the DB is empty (run `pnpm db:seed` first).
- *
- * TODO(evon): once auth ships, replace with the session's `buildingAdminId`.
- */
-async function resolveOwnerAdminId(): Promise<string> {
-  const admin = await prisma.buildingAdmin.findFirst({ orderBy: { createdAt: 'asc' } })
-  if (!admin) {
-    throw new Error('No BuildingAdmin exists. Run `pnpm db:seed` to create the seeded admin.')
-  }
-  return admin.id
+export async function getBuilding(id: string) {
+  return prisma.building.findUnique({
+    where: { id, buildingAdminId: (await requireBuildingAdmin()).id },
+  })
 }
 
-/** Find one Building by id. Returns null if not found. */
-export function getBuilding(id: string) {
-  return prisma.building.findUnique({ where: { id } })
-}
-
-/** Create a Building under the seeded admin (auth pending). */
 export async function createBuilding(input: BuildingInput) {
-  const buildingAdminId = await resolveOwnerAdminId()
+  const { id: buildingAdminId } = await requireBuildingAdmin()
   return prisma.building.create({
     data: {
       buildingAdminId,
@@ -133,10 +99,9 @@ export async function createBuilding(input: BuildingInput) {
   })
 }
 
-/** Update an existing Building. */
-export function updateBuilding(id: string, input: BuildingInput) {
+export async function updateBuilding(id: string, input: BuildingInput) {
   return prisma.building.update({
-    where: { id },
+    where: { id, buildingAdminId: (await requireBuildingAdmin()).id },
     data: {
       name: input.name,
       address: input.address ?? null,
@@ -147,22 +112,24 @@ export function updateBuilding(id: string, input: BuildingInput) {
   })
 }
 
-/** Delete a Building and everything that hangs off it (cascade via schema). */
-export function deleteBuilding(id: string) {
-  return prisma.building.delete({ where: { id } })
+export async function deleteBuilding(id: string) {
+  return prisma.building.delete({
+    where: { id, buildingAdminId: (await requireBuildingAdmin()).id },
+  })
 }
 
-/** All Buildings + counts of related rows, for the listing page. */
 export async function listBuildingsWithCounts() {
+  const { id: buildingAdminId } = await requireBuildingAdmin()
   const buildings = await prisma.building.findMany({
+    where: { buildingAdminId },
     include: {
       _count: { select: { units: true } },
     },
     orderBy: { name: 'asc' },
   })
-  // Device counts require a join through unit; compute in one extra trip.
   const deviceCounts = await prisma.meterDevice.groupBy({
     by: ['unitId'],
+    where: { unit: { building: { buildingAdminId } } },
     _count: { unitId: true },
   })
   const deviceCountByUnit = new Map(deviceCounts.map((d) => [d.unitId, d._count.unitId]))
@@ -184,22 +151,22 @@ export async function listBuildingsWithCounts() {
   }))
 }
 
-// ----------------- Units -----------------
-
 export type UnitInput = {
   label: string
   ownerName?: string | null
   externalRef?: string | null
 }
 
-export function getUnit(id: string) {
-  return prisma.unit.findUnique({ where: { id } })
+export async function getUnit(id: string) {
+  return prisma.unit.findUnique({
+    where: { id, building: { buildingAdminId: (await requireBuildingAdmin()).id } },
+  })
 }
 
-export function createUnit(buildingId: string, input: UnitInput) {
+export async function createUnit(buildingId: string, input: UnitInput) {
   return prisma.unit.create({
     data: {
-      buildingId,
+      building: { connect: { id: buildingId, buildingAdminId: (await requireBuildingAdmin()).id } },
       label: input.label,
       ownerName: input.ownerName ?? null,
       externalRef: input.externalRef ?? null,
@@ -207,9 +174,9 @@ export function createUnit(buildingId: string, input: UnitInput) {
   })
 }
 
-export function updateUnit(id: string, input: UnitInput) {
+export async function updateUnit(id: string, input: UnitInput) {
   return prisma.unit.update({
-    where: { id },
+    where: { id, building: { buildingAdminId: (await requireBuildingAdmin()).id } },
     data: {
       label: input.label,
       ownerName: input.ownerName ?? null,
@@ -218,13 +185,15 @@ export function updateUnit(id: string, input: UnitInput) {
   })
 }
 
-export function deleteUnit(id: string) {
-  return prisma.unit.delete({ where: { id } })
+export async function deleteUnit(id: string) {
+  return prisma.unit.delete({
+    where: { id, building: { buildingAdminId: (await requireBuildingAdmin()).id } },
+  })
 }
 
-export function listUnitsForBuilding(buildingId: string) {
+export async function listUnitsForBuilding(buildingId: string) {
   return prisma.unit.findMany({
-    where: { buildingId },
+    where: { buildingId, building: { buildingAdminId: (await requireBuildingAdmin()).id } },
     include: {
       _count: { select: { meterDevices: true } },
       meterDevices: {
@@ -236,44 +205,55 @@ export function listUnitsForBuilding(buildingId: string) {
   })
 }
 
-// ----------------- Meter devices -----------------
-
 export type MeterDeviceInput = {
   unitId: string
   providerDeviceId: string
   label?: string | null
 }
 
-export function getMeterDevice(id: string) {
+export async function getMeterDevice(id: string) {
   return prisma.meterDevice.findUnique({
-    where: { id },
+    where: { id, unit: { building: { buildingAdminId: (await requireBuildingAdmin()).id } } },
     include: {
       unit: { select: { id: true, label: true, buildingId: true } },
     },
   })
 }
 
-export function createMeterDevice(input: MeterDeviceInput) {
+export async function createMeterDevice(input: MeterDeviceInput) {
+  const { id: buildingAdminId } = await requireBuildingAdmin()
+  await requireDeviceRegistration(input.providerDeviceId, buildingAdminId)
   return prisma.meterDevice.create({
     data: {
-      unitId: input.unitId,
+      unit: { connect: { id: input.unitId, building: { buildingAdminId } } },
       providerDeviceId: input.providerDeviceId,
       label: input.label ?? null,
     },
   })
 }
 
-export function updateMeterDevice(id: string, input: MeterDeviceInput) {
+export async function updateMeterDevice(id: string, input: MeterDeviceInput) {
+  const { id: buildingAdminId } = await requireBuildingAdmin()
+  await requireDeviceRegistration(input.providerDeviceId, buildingAdminId)
   return prisma.meterDevice.update({
-    where: { id },
+    where: { id, unit: { building: { buildingAdminId } } },
     data: {
-      unitId: input.unitId,
+      unit: { connect: { id: input.unitId, building: { buildingAdminId } } },
       providerDeviceId: input.providerDeviceId,
       label: input.label ?? null,
     },
   })
 }
 
-export function deleteMeterDevice(id: string) {
-  return prisma.meterDevice.delete({ where: { id } })
+export async function deleteMeterDevice(id: string) {
+  return prisma.meterDevice.delete({
+    where: { id, unit: { building: { buildingAdminId: (await requireBuildingAdmin()).id } } },
+  })
+}
+
+async function requireDeviceRegistration(providerDeviceId: string, buildingAdminId: string) {
+  const registration = await prisma.meterDeviceRegistration.findFirst({
+    where: { providerDeviceId, buildingAdminId },
+  })
+  if (!registration) throw new Error('El medidor no está habilitado para tu administración.')
 }
