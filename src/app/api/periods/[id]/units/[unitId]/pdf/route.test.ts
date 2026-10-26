@@ -1,3 +1,7 @@
+vi.mock('@/infra/auth/session', () => ({
+  requireBuildingAdmin: vi.fn(async () => ({ id: 'admin-a' })),
+  getBuildingAdmin: vi.fn(async () => ({ id: 'admin-a' })),
+}))
 import { money } from '@/lib/money'
 import { expect, it, vi } from 'vitest'
 import { GET } from './route'
@@ -12,7 +16,13 @@ it('only downloads the requested unit in an approved period', async () => {
   findUnique.mockResolvedValueOnce(null)
   expect((await GET(new Request('http://localhost'), context)).status).toBe(404)
   expect(findUnique).toHaveBeenCalledWith(
-    expect.objectContaining({ where: { periodId_unitId: { periodId: id, unitId } } }),
+    expect.objectContaining({
+      where: {
+        periodId_unitId: { periodId: id, unitId },
+        period: { building: { buildingAdminId: 'admin-a' } },
+        unit: { building: { buildingAdminId: 'admin-a' } },
+      },
+    }),
   )
   findUnique.mockResolvedValueOnce({ period: { status: 'pending_review' } })
   expect((await GET(new Request('http://localhost'), context)).status).toBe(409)

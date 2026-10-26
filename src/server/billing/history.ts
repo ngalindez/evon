@@ -1,3 +1,4 @@
+import { requireBuildingAdmin } from '@/infra/auth/session'
 import { prisma } from '@/infra/db/client'
 import { ZERO } from '@/lib/money'
 import type { PeriodStatus } from '@prisma/client'
@@ -6,7 +7,7 @@ export async function listPeriodHistory(
   filters: { buildingId?: string; year?: number; month?: number; status?: PeriodStatus } = {},
 ) {
   const periods = await prisma.billingPeriod.findMany({
-    where: filters,
+    where: { ...filters, building: { buildingAdminId: (await requireBuildingAdmin()).id } },
     orderBy: [{ year: 'desc' }, { month: 'desc' }, { periodEnd: 'desc' }],
     include: {
       building: { select: { id: true, name: true } },

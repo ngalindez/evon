@@ -19,9 +19,12 @@ function slug(value: string): string {
     .replace(/(^-|-$)/g, '')
 }
 
-export async function buildCsvForPeriod(periodId: string): Promise<PeriodCsvBuild> {
+export async function buildCsvForPeriod(
+  periodId: string,
+  buildingAdminId: string,
+): Promise<PeriodCsvBuild> {
   const period = await prisma.billingPeriod.findUnique({
-    where: { id: periodId },
+    where: { id: periodId, building: { buildingAdminId } },
     include: { building: true },
   })
   if (!period) throw new Error(`BillingPeriod ${periodId} not found`)

@@ -1,3 +1,4 @@
+import { requireBuildingAdmin } from '@/infra/auth/session'
 import { prisma } from '@/infra/db/client'
 import { deriveStatus } from '@/server/catalog'
 import { findBillingTariff } from '@/server/tariffs'
@@ -5,6 +6,7 @@ import { findBillingTariff } from '@/server/tariffs'
 export async function getPortfolio(year: number, month: number) {
   const [buildings, tariff] = await Promise.all([
     prisma.building.findMany({
+      where: { buildingAdminId: (await requireBuildingAdmin()).id },
       orderBy: { name: 'asc' },
       include: {
         units: {

@@ -1,12 +1,14 @@
 import { PanelChromeProvider } from '@/components/panel/PanelChromeProvider'
 import { Sidebar } from '@/components/panel/Sidebar'
 import { Topbar } from '@/components/panel/Topbar'
+import { requireBuildingAdmin } from '@/infra/auth/session'
 import { countPeriodsPendingReview } from '@/server/billing'
 import type { ReactNode } from 'react'
 
 export const dynamic = 'force-dynamic'
 
 export default async function PanelLayout({ children }: { children: ReactNode }) {
+  await requireBuildingAdmin()
   const pendingPeriodCount = await countPeriodsPendingReview()
 
   return (

@@ -1,32 +1,26 @@
+import { prisma } from '@/infra/db/client'
 import { redirect } from 'next/navigation'
+import { cache } from 'react'
+import { auth } from './config'
+import { credentialVersion } from './credentials'
 
-import { auth } from '@/infra/auth/config'
-
-/**
- * Session helpers for server components and route handlers.
- *
- * Plain English: `getSession()` tells you who (if anyone) is logged in.
- * `requireBuildingAdmin()` is a guard for panel pages — if no one is logged in it bounces the
- * request to the login page; otherwise it hands back the session.
- */
-
-/** Return the current Auth.js session, or null if there is none. */
-export async function getSession() {
-  return auth()
-}
-
-/**
- * Guard for building-admin-only pages: redirect to /login when there is no authenticated user,
- * otherwise return the session.
- *
- * TODO(evon): this guard only becomes meaningful once Credentials.authorize() in config.ts is
- * implemented — until then no session is ever issued, so every protected page redirects to
- * /login. See CLAUDE.md "Auth".
- */
-export async function requireBuildingAdmin() {
+export const getBuildingAdmin = cache(async () => {
   const session = await auth()
-  if (!session?.user) {
-    redirect('/login')
-  }
-  return session
+  if (!session?.user.id) return null
+  const admin = await prisma.buildingAdmin.findUnique({
+    where: { id: session.user.id },
+    select: { id: true, name: true, email: true, passwordHash: true },
+  })
+  if (
+    !admin?.passwordHash ||
+    credentialVersion(admin.passwordHash) !== session.user.credentialVersion
+  )
+    return null
+  return { id: admin.id, name: admin.name, email: admin.email }
+})
+
+export async function requireBuildingAdmin() {
+  const admin = await getBuildingAdmin()
+  if (!admin) redirect('/login')
+  return admin
 }

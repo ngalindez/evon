@@ -1,3 +1,7 @@
+vi.mock('@/infra/auth/session', () => ({
+  requireBuildingAdmin: vi.fn(async () => ({ id: 'admin-a' })),
+  getBuildingAdmin: vi.fn(async () => ({ id: 'admin-a' })),
+}))
 import { money } from '@/lib/money'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 

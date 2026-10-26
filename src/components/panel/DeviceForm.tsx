@@ -59,7 +59,7 @@ export function DeviceForm({ initial, units, action, submitLabel, cancelHref }: 
         required
         mono
         placeholder="tuya-device-id"
-        hint="Identificador que figura en la configuración del medidor en Tuya."
+        hint="Usá un medidor habilitado por Evon para tu administración."
       />
 
       <Input
