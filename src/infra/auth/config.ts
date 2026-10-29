@@ -3,7 +3,7 @@ import Credentials from 'next-auth/providers/credentials'
 import { authenticateCredentials } from './credentials'
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  session: { strategy: 'jwt', maxAge: 8 * 60 * 60 },
+  session: { strategy: 'jwt', maxAge: 30 * 24 * 60 * 60 },
   trustHost: true,
   pages: { signIn: '/login' },
   providers: [
