@@ -49,6 +49,10 @@ openssl rand -base64 32      # use for CRON_SECRET
 
 ## Monthly close (cron)
 
-Vercel Cron polls Tuya daily at 06:00 UTC and calls `POST /api/cron/monthly-close` daily at 07:00
-UTC (`vercel.json`). Cron routes require `Authorization: Bearer $CRON_SECRET`. The close route runs
-the orchestrator for one building per invocation. See `src/server/orchestration/billing-cycle.ts`.
+Vercel Cron polls Tuya daily at 06:00 UTC and calls `GET /api/cron/monthly-close` daily at 07:00
+UTC (`vercel.json`). Cron routes require `Authorization: Bearer $CRON_SECRET`. The close route closes
+every due building of the previous month, five at a time, and stops starting new ones after 240
+seconds. A failed building does not stop the others. Later daily runs pick up what failed or did not
+fit, and reclaim `processing` periods older than 15 minutes. The response lists `closed`, `failed`
+and `deferred`, with status 500 if any building failed. See
+`src/server/orchestration/monthly-close-queue.ts` and `src/server/orchestration/billing-cycle.ts`.

@@ -1,19 +1,20 @@
 import { getEnv } from '@/infra/config/env'
-import { prisma } from '@/infra/db/client'
 import { logger } from '@/infra/observability/logger'
-import { billingPeriodWindow } from '@/lib/billing-period'
-import {
-  previousBillingMonth,
-  runMonthlyCloseForBuilding,
-} from '@/server/orchestration/billing-cycle'
+import { previousBillingMonth } from '@/server/orchestration/billing-cycle'
+import { closeDueBuildings } from '@/server/orchestration/monthly-close-queue'
 import { type NextRequest, NextResponse } from 'next/server'
 
 // Never statically optimized — this must run at request time with the live secret.
 export const dynamic = 'force-dynamic'
+export const maxDuration = 300
+
+// Leaves a minute of maxDuration for the closes already in flight.
+const START_CUTOFF_MS = 240_000
 
 /**
- * The daily invocation drains one previous-month building at a time. This endpoint is public
- * HTTP, so the Vercel Cron bearer secret is mandatory.
+ * The daily invocation closes every due building of the previous month, and later invocations
+ * pick up what failed or did not fit. This endpoint is public HTTP, so the Vercel Cron bearer
+ * secret is mandatory.
  */
 export async function GET(request: NextRequest) {
   const provided = request.headers.get('authorization')
@@ -24,24 +25,8 @@ export async function GET(request: NextRequest) {
   logger.info('cron: monthly-close invoked')
 
   const target = previousBillingMonth(new Date())
-  const window = billingPeriodWindow(target.year, target.month)
-  const buildings = await prisma.building.findMany({
-    orderBy: { createdAt: 'asc' },
-    select: {
-      id: true,
-      billingPeriods: {
-        where: { periodStart: window.from, periodEnd: window.to },
-        select: { status: true },
-        take: 1,
-      },
-    },
-  })
-  const building = buildings.find(({ billingPeriods }) => {
-    const status = billingPeriods[0]?.status
-    return status == null || status === 'open' || status === 'failed'
-  })
-  if (!building) return NextResponse.json({ ok: true, processed: 0, ...target })
-
-  await runMonthlyCloseForBuilding(building.id, target.year, target.month, 'cron')
-  return NextResponse.json({ ok: true, processed: 1, buildingId: building.id, ...target })
+  const run = await closeDueBuildings(target.year, target.month, Date.now() + START_CUTOFF_MS)
+  logger.info('cron: monthly-close done', run)
+  const ok = run.failed.length === 0
+  return NextResponse.json({ ok, ...target, ...run }, { status: ok ? 200 : 500 })
 }

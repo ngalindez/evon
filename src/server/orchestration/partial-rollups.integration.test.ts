@@ -12,6 +12,7 @@ import { readBuildingCounters } from '@/server/metering'
 import { buildCsvForPeriod } from '@/server/output/period-csv'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runMonthlyCloseForBuilding } from './billing-cycle'
+import { closeDueBuildings } from './monthly-close-queue'
 
 vi.mock('@/infra/storage/r2', () => ({ putObject: vi.fn() }))
 vi.mock('@/infra/notifications/email', () => ({ sendPeriodReadyEmail: vi.fn() }))
@@ -207,6 +208,75 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
         },
       }),
     ).rejects.toMatchObject({ code: 'P2002' })
+  })
+
+  it('reclaims only abandoned processing periods, once, without re-emailing', async () => {
+    const { building } = await fixture()
+    const window = billingPeriodWindow(2026, 9)
+    const period = await prisma.billingPeriod.create({
+      data: {
+        buildingId: building.id,
+        year: 2026,
+        month: 9,
+        status: 'processing',
+        periodStart: window.from,
+        periodEnd: window.to,
+      },
+    })
+    await prisma.billingPeriod.update({
+      where: { id: period.id },
+      data: { updatedAt: new Date(Date.now() - 60_000) },
+    })
+    await expect(runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron')).rejects.toThrow(
+      'ya está siendo procesado',
+    )
+    expect(sendPeriodReadyEmail).not.toHaveBeenCalled()
+
+    await prisma.billingPeriod.update({
+      where: { id: period.id },
+      data: { updatedAt: new Date(Date.now() - 16 * 60_000) },
+    })
+    const results = await Promise.allSettled([
+      runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron'),
+      runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron'),
+    ])
+    expect(results.some((result) => result.status === 'fulfilled')).toBe(true)
+    expect(sendPeriodReadyEmail).toHaveBeenCalledTimes(1)
+    expect(
+      await prisma.billingPeriod.findUniqueOrThrow({ where: { id: period.id } }),
+    ).toMatchObject({ status: 'pending_review', error: null })
+    expect(await prisma.billingLine.count({ where: { periodId: period.id } })).toBe(1)
+  })
+
+  it('closes the other buildings past a failing one, then retries it on the next run', async () => {
+    const bad = (await fixture()).building
+    const good = (await fixture()).building
+    vi.mocked(readBuildingCounters).mockImplementation(async (buildingId) => {
+      if (buildingId === bad.id) throw new Error('private-provider-detail')
+    })
+    const cutoff = () => Date.now() + 60_000
+
+    const first = await closeDueBuildings(2026, 9, cutoff())
+    expect(first.failed).toContain(bad.id)
+    expect(first.closed).toContain(good.id)
+    const periodOf = (buildingId: string) =>
+      prisma.billingPeriod.findFirstOrThrow({ where: { buildingId, year: 2026, month: 9 } })
+    expect(await periodOf(bad.id)).toMatchObject({ status: 'failed' })
+    const closed = await periodOf(good.id)
+    expect(closed).toMatchObject({ status: 'pending_review' })
+
+    vi.mocked(readBuildingCounters).mockReset()
+    const second = await closeDueBuildings(2026, 9, cutoff())
+    expect(second.closed).toContain(bad.id)
+    expect(second.closed).not.toContain(good.id)
+    expect(await periodOf(bad.id)).toMatchObject({ status: 'pending_review', error: null })
+
+    const emailsFor = (periodId: string) =>
+      vi
+        .mocked(sendPeriodReadyEmail)
+        .mock.calls.filter(([email]) => email.idempotencyKey === `period-ready-${periodId}`)
+    expect(emailsFor(closed.id)).toHaveLength(1)
+    expect(emailsFor((await periodOf(bad.id)).id)).toHaveLength(1)
   })
 
   it('approves an incomplete window with a zero line and warning detail', async () => {

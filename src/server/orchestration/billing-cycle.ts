@@ -1,5 +1,5 @@
 import { getBuilding } from '@/server/catalog'
-import { type BillingPeriod, type PeriodStatus, Prisma } from '@prisma/client'
+import { type BillingPeriod, Prisma } from '@prisma/client'
 
 import { prisma } from '@/infra/db/client'
 import { sendPeriodReadyEmail } from '@/infra/notifications/email'
@@ -21,10 +21,16 @@ export function previousBillingMonth(now: Date): { year: number; month: number }
   return { year: previous.getUTCFullYear(), month: previous.getUTCMonth() + 1 }
 }
 
-export function assertCanStartMonthlyClose(status: PeriodStatus): void {
-  if (status !== 'open' && status !== 'failed') {
-    throw new BillingPeriodError(`El período ${status} no se puede procesar`)
-  }
+// Longer than the 800s Vercel function maximum, so a processing period this old has no live owner.
+const PROCESSING_LEASE_MS = 15 * 60 * 1000
+
+export function canClaimPeriod(
+  period: Pick<BillingPeriod, 'status' | 'updatedAt'>,
+  now: Date,
+): boolean {
+  if (period.status === 'processing')
+    return now.getTime() - period.updatedAt.getTime() > PROCESSING_LEASE_MS
+  return period.status === 'open' || period.status === 'failed'
 }
 
 async function claimPeriod(
@@ -66,9 +72,10 @@ async function claimPeriod(
     existing.status === 'pending_review'
   )
     return existing
-  assertCanStartMonthlyClose(existing.status)
+  if (!canClaimPeriod(existing, new Date()))
+    throw new BillingPeriodError('El período ya está siendo procesado')
   const claimed = await prisma.billingPeriod.updateMany({
-    where: { id: existing.id, status: existing.status },
+    where: { id: existing.id, status: existing.status, updatedAt: existing.updatedAt },
     data: { status: 'processing', error: null },
   })
   if (claimed.count !== 1) throw new BillingPeriodError('El período ya está siendo procesado')

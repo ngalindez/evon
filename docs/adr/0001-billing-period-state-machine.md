@@ -13,7 +13,8 @@ open ──(cron day 1)─→ processing
 ```
 
 - **open** — period created, awaiting its close date.
-- **processing** — cron is reading breakers, pricing, generating lines/CSV/PDF.
+- **processing** — cron is reading breakers, pricing, generating lines/CSV/PDF. Older than 15
+  minutes means its function was killed: the period can be claimed again.
 - **pending_review** — artifacts ready; the building admin must review before anything leaves Evon.
 - **approved** — admin signed off; CSV is final.
 - **exported** — admin downloaded the file or copied the amounts into the expensas statement
@@ -23,8 +24,8 @@ open ──(cron day 1)─→ processing
 ## Why
 
 - `processing` and `failed` are distinct so a cron timeout/error is retryable without losing
-  the period or double-billing — required because each building is processed in its own
-  serverless invocation under a time limit.
+  the period or double-billing — required because buildings are processed in a serverless
+  invocation under a time limit.
 - `pending_review → approved` encodes the non-negotiable human gate: Evon never sends a CSV the
   admin hasn't approved.
 - `exported` is tracked (not inferred) so the panel can show what has actually left Evon.

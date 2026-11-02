@@ -137,8 +137,12 @@ Key relations and notes:
 
 1. Vercel Cron calls `/api/cron/poll-samples` daily at 06:00 UTC and stores each device's
    cumulative counter.
-2. Vercel Cron calls `/api/cron/monthly-close` daily at 07:00 UTC. It processes one building's
-   prior month per invocation, snapshots its counters, derives daily consumption from
+2. Vercel Cron calls `/api/cron/monthly-close` daily at 07:00 UTC. It closes every building whose
+   prior month is due, up to five at a time, and stops starting new ones after 240 seconds. A
+   building that fails stays `failed` without stopping the others. Untried buildings run first,
+   then the oldest retries. Later daily runs pick up what failed or did not fit, and a `processing`
+   period older than 15 minutes counts as abandoned and is reclaimed. Each close snapshots the
+   building's counters, derives daily consumption from
    `meter_samples`, applies the tariff in effect each day, and generates `billing_lines`
    (including units at $0).
 3. Generate CSV (generic profile) + per-unit PDFs. State: `pending_review`.

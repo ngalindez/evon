@@ -5,7 +5,7 @@ vi.mock('@/infra/auth/session', () => ({
 import { vi } from 'vitest'
 import { describe, expect, it } from 'vitest'
 
-import { assertCanStartMonthlyClose, previousBillingMonth } from './billing-cycle'
+import { canClaimPeriod, previousBillingMonth } from './billing-cycle'
 
 describe('monthly billing cycle', () => {
   it('targets the previous calendar month across year boundaries', () => {
@@ -15,9 +15,15 @@ describe('monthly billing cycle', () => {
     })
   })
 
-  it('only retries open or failed periods', () => {
-    expect(() => assertCanStartMonthlyClose('open')).not.toThrow()
-    expect(() => assertCanStartMonthlyClose('failed')).not.toThrow()
-    expect(() => assertCanStartMonthlyClose('pending_review')).toThrow('no se puede procesar')
+  it('only claims open, failed or abandoned periods', () => {
+    const now = new Date('2026-10-01T07:20:00Z')
+    const updatedAt = new Date('2026-10-01T07:00:00Z')
+    expect(canClaimPeriod({ status: 'open', updatedAt }, now)).toBe(true)
+    expect(canClaimPeriod({ status: 'failed', updatedAt }, now)).toBe(true)
+    expect(canClaimPeriod({ status: 'processing', updatedAt }, now)).toBe(true)
+    expect(canClaimPeriod({ status: 'processing', updatedAt: now }, now)).toBe(false)
+    expect(canClaimPeriod({ status: 'pending_review', updatedAt }, now)).toBe(false)
+    expect(canClaimPeriod({ status: 'approved', updatedAt }, now)).toBe(false)
+    expect(canClaimPeriod({ status: 'exported', updatedAt }, now)).toBe(false)
   })
 })

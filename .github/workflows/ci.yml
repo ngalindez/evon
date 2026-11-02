@@ -95,8 +95,9 @@ jobs:
           --to-schema prisma/schema.prisma
           --exit-code
 
-      - name: Tenant isolation tests
+      # One at a time: the monthly close queue processes every building in the database.
+      - name: Integration tests
         env:
           DATABASE_URL: postgresql://evon:evon@127.0.0.1:5432/evon
           TEST_DATABASE_URL: postgresql://evon:evon@127.0.0.1:5432/evon
-        run: pnpm exec vitest run src/server/security/tenant-isolation.integration.test.ts
+        run: pnpm exec vitest run integration.test --no-file-parallelism
