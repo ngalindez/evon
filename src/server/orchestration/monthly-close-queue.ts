@@ -8,8 +8,6 @@ import { canClaimPeriod, runMonthlyCloseForBuilding } from './billing-cycle'
 // ponytail: one invocation closes ~60 buildings a day (estimate); fan out per building past that.
 const CONCURRENCY = 5
 
-export type MonthlyCloseRun = { closed: string[]; failed: string[]; deferred: number }
-
 function lastAttempt(period?: Pick<BillingPeriod, 'status' | 'updatedAt'>): number {
   return period && period.status !== 'open' ? period.updatedAt.getTime() : 0
 }
@@ -18,7 +16,7 @@ export async function closeDueBuildings(
   year: number,
   month: number,
   startCutoff: number,
-): Promise<MonthlyCloseRun> {
+): Promise<{ closed: string[]; failed: string[]; deferred: number }> {
   const window = billingPeriodWindow(year, month)
   const buildings = await prisma.building.findMany({
     orderBy: { createdAt: 'asc' },
@@ -33,11 +31,13 @@ export async function closeDueBuildings(
   })
   const now = new Date()
   const queue = buildings
-    .filter(({ billingPeriods: [period] }) => !period || canClaimPeriod(period, now))
-    .sort((a, b) => lastAttempt(a.billingPeriods[0]) - lastAttempt(b.billingPeriods[0]))
+    .map(({ id, billingPeriods: [period] }) => ({ id, period }))
+    .filter(({ period }) => !period || canClaimPeriod(period, now))
+    .sort((a, b) => lastAttempt(a.period) - lastAttempt(b.period))
     .map(({ id }) => id)
 
-  const run: MonthlyCloseRun = { closed: [], failed: [], deferred: 0 }
+  const closed: string[] = []
+  const failed: string[] = []
   await Promise.all(
     Array.from({ length: CONCURRENCY }, async () => {
       while (Date.now() < startCutoff) {
@@ -45,9 +45,9 @@ export async function closeDueBuildings(
         if (!buildingId) return
         try {
           await runMonthlyCloseForBuilding(buildingId, year, month, 'cron')
-          run.closed.push(buildingId)
+          closed.push(buildingId)
         } catch (error) {
-          run.failed.push(buildingId)
+          failed.push(buildingId)
           logger.error('monthly-close: building failed', {
             buildingId,
             error: error instanceof Error ? error.message : String(error),
@@ -56,6 +56,5 @@ export async function closeDueBuildings(
       }
     }),
   )
-  run.deferred = queue.length
-  return run
+  return { closed, failed, deferred: queue.length }
 }
