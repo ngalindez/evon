@@ -46,7 +46,7 @@ export async function createDeviceAction(formData: FormData): Promise<DeviceActi
     })
   }
   revalidatePath('/devices')
-  revalidatePath('/dashboard')
+  revalidatePath('/periods')
   redirect(`/devices/${device.id}`)
 }
 
@@ -82,6 +82,6 @@ export async function triggerReadAction(id: string): Promise<ReadActionResult> {
 export async function deleteDeviceAction(id: string): Promise<void> {
   await deleteMeterDevice(id)
   revalidatePath('/devices')
-  revalidatePath('/dashboard')
+  revalidatePath('/periods')
   redirect('/devices')
 }

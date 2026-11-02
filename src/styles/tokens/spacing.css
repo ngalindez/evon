@@ -21,6 +21,5 @@
   --container-max: 1280px;
   --container-narrow: 760px;
   --sidebar-width: 228px;
-  --topbar-height: 72px;
   --gutter: var(--space-6);
 }

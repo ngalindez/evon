@@ -3,17 +3,21 @@ vi.mock('@/infra/auth/session', () => ({
   getBuildingAdmin: vi.fn(async () => ({ id: 'admin-a' })),
 }))
 import { money } from '@/lib/money'
-import { currentMonthKey, monthSchema, reviewHref } from '@/lib/panel'
+import { currentMonthKey, lastClosedMonthKey, monthSchema, reviewHref } from '@/lib/panel'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { listPeriodHistory } from './history'
-import { getPortfolio } from './portfolio'
+import { getMonthBounds, getPortfolio, listUnfinishedMonths } from './portfolio'
 
-const db = vi.hoisted(() => ({ buildings: vi.fn(), tariffs: vi.fn(), periods: vi.fn() }))
+const db = vi.hoisted(() => ({
+  buildings: vi.fn(),
+  tariffs: vi.fn(),
+  periods: vi.fn(),
+  earliest: vi.fn(),
+}))
 vi.mock('@/infra/db/client', () => ({
   prisma: {
     building: { findMany: db.buildings },
     tariff: { findUnique: db.tariffs },
-    billingPeriod: { findMany: db.periods },
+    billingPeriod: { findMany: db.periods, findFirst: db.earliest },
   },
 }))
 
@@ -37,8 +41,8 @@ it('separates missing setup, stale readings and calculated periods across the po
       distribuidora: 'EDESUR',
       units: [{ meterDevices: [{ samples: [] }, { samples: [{ readAt: new Date() }] }] }],
       billingPeriods: [
-        { id: 'failed', status: 'failed' },
-        { id: 'approved', status: 'approved' },
+        { id: 'failed', status: 'failed', billingLines: [] },
+        { id: 'approved', status: 'approved', billingLines: [] },
       ],
     },
     { id: 'b', distribuidora: 'EDENOR', units: [], billingPeriods: [] },
@@ -64,26 +68,61 @@ it('separates missing setup, stale readings and calculated periods across the po
   })
 })
 
-it('preserves filters, zero-charge units, warnings and exact decimal totals in the list', async () => {
-  db.periods.mockResolvedValue([
+it('keeps zero-charge units, warnings and exact decimal totals in the selected period', async () => {
+  db.buildings.mockResolvedValue([
     {
-      id: 'period',
-      billingLines: [
-        { kwh: money('0.1'), amount: money('0.1'), detail: null },
-        { kwh: money('0.2'), amount: money('0.2'), detail: null },
-        { kwh: money('0'), amount: money('0'), detail: 'Lecturas incompletas' },
+      id: 'a',
+      units: [],
+      billingPeriods: [
+        {
+          id: 'period',
+          status: 'pending_review',
+          billingLines: [
+            { amount: money('0.1'), detail: null },
+            { amount: money('0.2'), detail: null },
+            { amount: money('0'), detail: 'Lecturas incompletas' },
+          ],
+        },
       ],
     },
   ])
-  const filters = { buildingId: 'b', year: 2026, month: 9, status: 'pending_review' as const }
-  const [row] = await listPeriodHistory(filters)
+  db.tariffs.mockResolvedValue(null)
+  const [row] = await getPortfolio(2026, 9)
+  expect(row.period).toMatchObject({ lineCount: 3, warningCount: 1, total: '0.3' })
+})
+
+it('groups months with unfinished full periods, scoped to the administrator', async () => {
+  const full = (month: number) => ({
+    year: 2026,
+    month,
+    periodStart: new Date(Date.UTC(2026, month - 1, 1, 3)),
+    periodEnd: new Date(Date.UTC(2026, month, 1, 3)),
+  })
+  db.periods.mockResolvedValue([
+    full(10),
+    full(10),
+    { ...full(10), periodEnd: new Date('2026-10-15T03:00:00Z') },
+    full(9),
+  ])
+  expect(await listUnfinishedMonths()).toEqual([
+    { key: '2026-10', count: 2 },
+    { key: '2026-09', count: 1 },
+  ])
   expect(db.periods.mock.calls[0][0].where).toEqual({
-    ...filters,
+    status: { in: ['pending_review', 'failed'] },
     building: { buildingAdminId: 'admin-a' },
   })
-  expect(row).toMatchObject({ lineCount: 3, warningCount: 1 })
-  expect(row.totalImporte.toString()).toBe('0.3')
-  expect(row.totalKwh.toString()).toBe('0.3')
+})
+
+it('bounds month navigation by the earliest period, reaching at least the last closed month', async () => {
+  db.earliest.mockResolvedValue({ year: 2020, month: 3 })
+  expect(await getMonthBounds()).toEqual({ min: '2020-03', max: currentMonthKey() })
+  expect(db.earliest.mock.calls[0][0].where).toEqual({
+    building: { buildingAdminId: 'admin-a' },
+  })
+  db.earliest.mockResolvedValue(null)
+  const bounds = await getMonthBounds()
+  expect(bounds.min).toBe(lastClosedMonthKey())
 })
 
 it('marks every building unready when the selected month has no tariff', async () => {

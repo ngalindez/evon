@@ -84,7 +84,7 @@ export function BuildingsList({ all }: { all: BuildingRow[] }) {
                     Ver consorcio
                     <ArrowRight size={15} />
                   </Link>
-                  <Link href={`/periods?buildingId=${b.id}`} className="evk-text-link">
+                  <Link href={`/periods/review?buildingId=${b.id}`} className="evk-text-link">
                     Liquidaciones
                   </Link>
                 </>

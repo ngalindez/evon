@@ -14,7 +14,7 @@ export default function HomePage() {
         <div className="evon-mkt__nav-links">
           <a href="#como-funciona">Cómo funciona</a>
           <a href="#piloto">Piloto</a>
-          <Link href="/dashboard">
+          <Link href="/periods">
             <Button variant="ghost" size="sm">
               Ingresar
             </Button>
@@ -35,7 +35,7 @@ export default function HomePage() {
             Vos importás un archivo.
           </p>
           <div className="evon-mkt__cta">
-            <Link href="/dashboard">
+            <Link href="/periods">
               <Button iconRight={<ArrowRight size={17} strokeWidth={1.9} />}>
                 Probar el panel
               </Button>

@@ -11,7 +11,6 @@ export * from './review'
 export * from './approve'
 export * from './unapprove'
 export * from './pending-count'
-export * from './history'
 
 export async function buildBillingLines(periodId: string): Promise<void> {
   const period = await prisma.billingPeriod.findUnique({

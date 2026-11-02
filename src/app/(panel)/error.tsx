@@ -10,7 +10,7 @@ export default function PanelError({ reset }: { reset: () => void }) {
       <p className="evk-lead">Intentá nuevamente para consultar los datos de tu administración.</p>
       <div className="evk-actions">
         <Button onClick={reset}>Reintentar</Button>
-        <Link href="/dashboard" className="evon-btn evon-btn--secondary evon-btn--md">
+        <Link href="/periods" className="evon-btn evon-btn--secondary evon-btn--md">
           Volver al inicio
         </Link>
       </div>
