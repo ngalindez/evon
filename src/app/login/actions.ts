@@ -8,7 +8,7 @@ export async function login(_state: string | null, formData: FormData): Promise<
     await signIn('credentials', {
       email: formData.get('email'),
       password: formData.get('password'),
-      redirectTo: '/dashboard',
+      redirectTo: '/periods',
     })
   } catch (error) {
     if (error instanceof AuthError)

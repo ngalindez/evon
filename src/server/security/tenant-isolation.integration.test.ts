@@ -23,9 +23,8 @@ import { authenticateCredentials } from '@/infra/auth/credentials'
 import { hashPassword } from '@/infra/auth/password'
 import { prisma } from '@/infra/db/client'
 import { approvePeriod } from '@/server/billing/approve'
-import { listPeriodHistory } from '@/server/billing/history'
 import { countPeriodsPendingReview } from '@/server/billing/pending-count'
-import { getPortfolio } from '@/server/billing/portfolio'
+import { getPortfolio, listUnfinishedMonths } from '@/server/billing/portfolio'
 import { getPeriodReview } from '@/server/billing/review'
 import { findSelectedPeriod } from '@/server/billing/selection'
 import { unapprovePeriod } from '@/server/billing/unapprove'
@@ -115,8 +114,7 @@ describe.runIf(enabled)('administrator isolation against PostgreSQL', () => {
     expect(await catalog.listDeviceRows(b.building.id)).toEqual([])
     expect((await catalog.listDeviceRows()).map((row) => row.id)).toEqual([a.device.id])
     expect((await getPortfolio(2026, 10)).map((row) => row.id)).toEqual([a.building.id])
-    expect((await listPeriodHistory()).map((row) => row.id)).toEqual([a.period.id])
-    expect(await listPeriodHistory({ buildingId: b.building.id })).toEqual([])
+    expect(await listUnfinishedMonths()).toEqual([{ key: '2026-10', count: 1 }])
     expect(await countPeriodsPendingReview()).toBe(1)
     expect(await getLatestSample(b.device.id)).toBeNull()
     expect(await getUsageSeries(b.device.id, 'day')).toEqual([])

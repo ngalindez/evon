@@ -1,6 +1,7 @@
 import { PeriodReviewScreen } from '@/components/panel/PeriodReview'
 import { prisma } from '@/infra/db/client'
-import { monthSchema } from '@/lib/panel'
+import { monthSchema, parseMonthKey, selectedMonthKey } from '@/lib/panel'
+import { getMonthBounds } from '@/server/billing/portfolio'
 import { getPeriodReview } from '@/server/billing/review'
 import { getBuilding } from '@/server/catalog'
 import { notFound } from 'next/navigation'
@@ -9,7 +10,7 @@ import { approvePeriodAction, calculatePeriodAction, unapprovePeriodAction } fro
 
 const selectionSchema = z.object({
   buildingId: z.string().min(1),
-  month: monthSchema,
+  month: monthSchema.optional(),
   periodId: z.string().min(1).optional(),
 })
 
@@ -18,8 +19,9 @@ export default async function ReviewPage({
 }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const selection = selectionSchema.safeParse(await searchParams)
   if (!selection.success) notFound()
-  const { buildingId, month, periodId } = selection.data
-  const [year, monthNumber] = month.split('-').map(Number)
+  const { buildingId, periodId } = selection.data
+  const month = selectedMonthKey(selection.data.month)
+  const { year, month: monthNumber } = parseMonthKey(month)
   const building = await getBuilding(buildingId)
   if (!building) notFound()
   if (
@@ -30,12 +32,16 @@ export default async function ReviewPage({
     }))
   )
     notFound()
-  const data = await getPeriodReview(buildingId, { year, month: monthNumber }, periodId)
+  const [data, monthBounds] = await Promise.all([
+    getPeriodReview(buildingId, { year, month: monthNumber }, periodId),
+    getMonthBounds(),
+  ])
   return (
     <PeriodReviewScreen
       key={`${buildingId}-${month}-${data.period?.id ?? 'new'}`}
       data={data}
       currentMonth={{ year, month: monthNumber }}
+      monthBounds={monthBounds}
       approveAction={approvePeriodAction}
       unapproveAction={unapprovePeriodAction}
       calculateAction={calculatePeriodAction}

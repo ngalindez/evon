@@ -1,19 +1,11 @@
 'use client'
 
-import {
-  Building2,
-  CalendarCheck2,
-  LayoutDashboard,
-  Percent,
-  PlugZap,
-  Settings,
-} from 'lucide-react'
+import { Building2, CalendarCheck2, Percent, PlugZap, Settings } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { usePanelChrome } from './PanelChromeProvider'
 
 const ITEMS = [
-  { href: '/dashboard', label: 'Inicio', icon: LayoutDashboard },
   { href: '/periods', label: 'Liquidaciones', icon: CalendarCheck2 },
   { href: '/buildings', label: 'Consorcios', icon: Building2 },
   { href: '/devices', label: 'Lecturas', icon: PlugZap },
@@ -26,7 +18,7 @@ export function Sidebar() {
   const { pendingPeriodCount } = usePanelChrome()
   return (
     <aside className="evk-sidebar">
-      <Link href="/dashboard" className="evk-sidebar__brand" aria-label="Evon · Inicio">
+      <Link href="/periods" className="evk-sidebar__brand" aria-label="Evon · Liquidaciones">
         <span className="evk-sidebar__brand-lockup">
           <img src="/assets/evon-mark.png" alt="" height={72} width={72} />
           <strong>evon</strong>

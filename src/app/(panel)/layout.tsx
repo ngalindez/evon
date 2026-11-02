@@ -1,7 +1,6 @@
 import { PanelChromeProvider } from '@/components/panel/PanelChromeProvider'
 import { PanelSessionProvider } from '@/components/panel/PanelSessionProvider'
 import { Sidebar } from '@/components/panel/Sidebar'
-import { Topbar } from '@/components/panel/Topbar'
 import { requireBuildingAdmin } from '@/infra/auth/session'
 import { countPeriodsPendingReview } from '@/server/billing'
 import type { ReactNode } from 'react'
@@ -21,7 +20,6 @@ export default async function PanelLayout({ children }: { children: ReactNode })
           </a>
           <Sidebar />
           <div className="evk-main">
-            <Topbar />
             <main id="main-content" tabIndex={-1} className="evk-scroll">
               {children}
             </main>

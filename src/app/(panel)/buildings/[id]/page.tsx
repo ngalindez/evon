@@ -36,7 +36,7 @@ export default async function BuildingDetailPage({ params }: { params: Promise<{
         </Link>
       </div>
       <div className="evk-shortcuts">
-        <Link href={`/periods?buildingId=${id}`}>
+        <Link href={`/periods/review?buildingId=${id}`}>
           <strong>
             Liquidaciones
             <ArrowRight size={18} />
