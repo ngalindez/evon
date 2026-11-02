@@ -115,6 +115,7 @@ export class TuyaConnector {
     const resp = await fetch(getEnv().TUYA_API_BASE.replace(/\/$/, '') + urlPath, {
       method,
       headers,
+      signal: AbortSignal.timeout(15_000),
     })
     if (!resp.ok) {
       throw new Error(`Tuya HTTP ${resp.status} ${resp.statusText} en ${urlPath}`)
