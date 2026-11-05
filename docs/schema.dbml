@@ -10,6 +10,12 @@ Enum PeriodStatus {
   failed
 }
 
+Enum TariffClassification {
+  G1
+  G2
+  G3
+}
+
 Table building_admins {
   id varchar [pk]
   email varchar [not null, unique]
@@ -65,13 +71,15 @@ Table meter_devices {
 Table tariffs {
   id varchar [pk]
   distribuidora varchar [not null]
+  classification TariffClassification [not null]
+  source_url varchar [not null]
   price_per_kwh decimal(12,6) [not null]
   effective_from timestamptz [not null]
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
 
   indexes {
-    (distribuidora, effective_from)
+    (distribuidora, classification, effective_from) [unique]
   }
 }
 
@@ -90,7 +98,8 @@ Table billing_periods {
   updated_at timestamptz [not null]
 
   indexes {
-    (building_id, year, month) [unique]
+    (building_id, period_start, period_end) [unique]
+    (building_id, year, month) [note: 'Also unique where status = pending_review (partial index billing_periods_one_pending_per_month)']
     status
   }
 }
@@ -140,6 +149,25 @@ Table output_files {
   }
 }
 
+Table login_attempts {
+  key varchar [pk, note: 'SHA-256 of the normalized email']
+  attempts int [not null]
+  expires_at timestamptz [not null]
+
+  indexes {
+    expires_at
+  }
+}
+
+Table meter_device_registrations {
+  provider_device_id varchar [pk, note: 'Tuya device ID the admin may attach']
+  building_admin_id varchar [not null]
+
+  indexes {
+    building_admin_id
+  }
+}
+
 Ref: buildings.building_admin_id > building_admins.id [delete: cascade]
 Ref: units.building_id > buildings.id [delete: cascade]
 Ref: meter_devices.unit_id > units.id [delete: cascade]
@@ -148,3 +176,4 @@ Ref: meter_samples.device_id > meter_devices.id [delete: cascade]
 Ref: billing_lines.period_id > billing_periods.id [delete: cascade]
 Ref: billing_lines.unit_id > units.id [delete: cascade]
 Ref: output_files.period_id > billing_periods.id [delete: cascade]
+Ref: meter_device_registrations.building_admin_id > building_admins.id [delete: cascade]

@@ -175,8 +175,8 @@ model MeterSample {
   deviceId String      @map("device_id")
   device   MeterDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
-  // Cumulative lifetime counter as kWh (e.g. Tuya total_forward_energy / 100). Monotonic except
-  // on a device-side counter reset — delta math clamps that case.
+  // Cumulative lifetime counter as kWh (Tuya total_forward_energy / 10^scale). A decrease fails
+  // the billing close; only the usage graph treats it as a device reset.
   counterKwh Decimal  @map("counter_kwh") @db.Decimal(14, 3)
   // The cloud's raw response, verbatim, for traceability.
   rawPayload Json     @map("raw_payload")
