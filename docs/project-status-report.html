@@ -145,33 +145,33 @@
   <body>
     <main class="page">
       <header>
-        <p class="eyebrow">Evon · informe de estado · 31 de agosto de 2026</p>
+        <p class="eyebrow">Evon · informe de estado · 5 de noviembre de 2026</p>
         <h1>Estado del proyecto y preparación del piloto Tuya.</h1>
-        <p class="lede">El ciclo técnico de facturación está implementado para medidores Tuya de contador acumulado. El siguiente paso es validarlo con dispositivos reales y la configuración operativa del piloto.</p>
+        <p class="lede">El ciclo de facturación, el login y el aislamiento por administrador están implementados. El siguiente paso es validarlos con dispositivos reales y la configuración operativa del piloto.</p>
       </header>
 
       <section class="status" aria-label="Estado actual del proyecto">
         <strong>Estado actual</strong>
-        <p><b>Implementación local avanzada; piloto aún no validado.</b> El sistema puede tomar muestras de Tuya, derivar consumo diario, aplicar tarifa por día, generar cargos, CSV/PDF y almacenar archivos. Falta comprobar ese recorrido de punta a punta con datos y servicios reales.</p>
+        <p><b>Ciclo implementado; piloto aún no validado.</b> El sistema puede importar tarifas de ENRE, tomar muestras de Tuya, derivar consumo diario, generar cargos, CSV/PDF y almacenar archivos. Falta comprobar ese recorrido de punta a punta con datos y servicios reales.</p>
       </section>
 
       <section>
         <h2>Validación actual</h2>
-        <p class="section-intro">Estos resultados verifican la lógica en local. No constituyen una ejecución contra dispositivos Tuya, R2, Resend ni una base de producción.</p>
+        <p class="section-intro">Estos resultados verifican la lógica. No constituyen una ejecución de punta a punta contra dispositivos Tuya, R2, Resend ni una base de producción. De las 117 pruebas, 104 corren sin base de datos y 13 de integración corren contra Postgres en CI.</p>
         <div class="metrics">
-          <div class="metric"><b>51</b><span>pruebas unitarias aprobadas</span></div>
-          <div class="metric"><b>16</b><span>archivos de prueba aprobados</span></div>
-          <div class="metric"><b>OK</b><span>TypeScript y build de producción aprobados</span></div>
+          <div class="metric"><b>117</b><span>pruebas automatizadas</span></div>
+          <div class="metric"><b>32</b><span>archivos de prueba</span></div>
+          <div class="metric"><b>OK</b><span>CI de <code>main</code> del 2 de noviembre de 2026</span></div>
         </div>
       </section>
 
       <section>
         <h2>Flujo automatizado implementado</h2>
-        <p class="section-intro">El cierre se ejecuta para un edificio a la vez. Si una etapa falla, el período queda en <code>failed</code> y puede reintentarse; al completar, pasa a <code>pending_review</code>.</p>
+        <p class="section-intro">El cron cierra todos los edificios pendientes, hasta cinco a la vez. Si una etapa falla, ese período queda en <code>failed</code> y se reintenta en días siguientes; al completar, pasa a <code>pending_review</code>.</p>
         <div class="flow">
-          <div class="flow-step"><span>01</span><strong>Muestras diarias</strong><p>El cron lee y guarda el contador acumulado de cada dispositivo Tuya.</p></div>
-          <div class="flow-step"><span>02</span><strong>Consumo mensual</strong><p>Se calculan diferencias diarias y se rechazan días faltantes o contadores que retroceden.</p></div>
-          <div class="flow-step"><span>03</span><strong>Facturación</strong><p>Se agrupa por unidad y se aplica la tarifa vigente en cada día.</p></div>
+          <div class="flow-step"><span>01</span><strong>Tarifas y muestras</strong><p>Los crons diarios importan tarifas de ENRE y guardan el contador acumulado de cada dispositivo Tuya.</p></div>
+          <div class="flow-step"><span>02</span><strong>Consumo mensual</strong><p>Se calculan diferencias diarias. Un dispositivo con días faltantes queda fuera; un contador que retrocede hace fallar el cierre.</p></div>
+          <div class="flow-step"><span>03</span><strong>Facturación</strong><p>Se agrupa por unidad y se aplica la tarifa EDENOR G1 del mes.</p></div>
           <div class="flow-step"><span>04</span><strong>Artefactos</strong><p>Se generan CSV y PDF por unidad, se guardan en R2 y se registran.</p></div>
           <div class="flow-step"><span>05</span><strong>Revisión</strong><p>Se adjunta el CSV por email y el período queda pendiente de aprobación.</p></div>
         </div>
@@ -184,12 +184,12 @@
             <tr><th>Frente</th><th>Implementado</th><th>Pendiente / límite actual</th></tr>
           </thead>
           <tbody>
-            <tr><td>Medición</td><td data-label="Implementado">Se almacenan muestras crudas del contador, se grafican series de uso y se deriva consumo diario y mensual. Tuya autentica, consulta la escala real del dispositivo y lee <code>total_forward_energy</code>.</td><td data-label="Pendiente / límite actual">Falta validar credenciales, dispositivo físico y disponibilidad de la API de Tuya. El cierre exige una secuencia completa de muestras diarias, sin huecos.</td></tr>
-            <tr><td>Facturación</td><td data-label="Implementado">Las líneas se recalculan desde las muestras. Cada día usa su tarifa vigente; se guarda el detalle de precio diario y el importe final se redondea a dos decimales.</td><td data-label="Pendiente / límite actual">El modelo actual cubre solo precio por kWh. IVA, recargos, cargo fijo, margen y la fuente operativa de tarifas aún no están definidos.</td></tr>
-            <tr><td>Cierre mensual</td><td data-label="Implementado">El cron de las 07:00 UTC busca un período abierto o fallido del mes anterior, reclama un edificio y ejecuta el cierre. El estado cambia a <code>failed</code> ante error.</td><td data-label="Pendiente / límite actual">Debe validarse en producción con la ventana real de muestras diarias y los límites de duración de Vercel.</td></tr>
-            <tr><td>Archivos y aviso</td><td data-label="Implementado">Se genera el CSV genérico, un PDF por unidad, se suben a Cloudflare R2 y se registra cada <code>output_file</code>. Resend envía el CSV con una clave de idempotencia.</td><td data-label="Pendiente / límite actual">Faltan credenciales reales, layout de archivo preferido por el administrador del piloto y una prueba de entrega completa de R2/Resend.</td></tr>
-            <tr><td>Panel</td><td data-label="Implementado">Permite administrar edificios, unidades, dispositivos y tarifas; muestra consumo, revisión, historial y descarga de CSV.</td><td data-label="Pendiente / límite actual">El panel usa el administrador sembrado y el edificio activo por defecto. No hay selección ni alcance real por usuario autenticado.</td></tr>
-            <tr><td>Acceso</td><td data-label="Implementado">Auth.js, sesión JWT, middleware y el campo de hash de contraseña están presentes en la estructura.</td><td data-label="Pendiente / límite actual">No existe validación de credenciales ni callback de autorización. El login redirige al panel y no protege los datos por administrador.</td></tr>
+            <tr><td>Medición</td><td data-label="Implementado">Se almacenan muestras crudas del contador, se grafican series de uso y se deriva consumo diario y mensual. Tuya autentica, consulta la escala real del dispositivo y lee <code>total_forward_energy</code>; la lectura contra el proyecto <code>Evon-west</code> se verificó el 9 de septiembre de 2026.</td><td data-label="Pendiente / límite actual">Falta validar los dispositivos del piloto y la disponibilidad de la API de Tuya durante un mes completo. Un dispositivo sin muestras diarias completas queda fuera del cargo, y la línea lo informa.</td></tr>
+            <tr><td>Facturación</td><td data-label="Implementado">Las líneas se recalculan desde las muestras con la tarifa EDENOR G1 del mes, importada de ENRE; se guarda el detalle de precio diario y el importe final se redondea a dos decimales.</td><td data-label="Pendiente / límite actual">El modelo cubre solo el cargo variable por kWh. IVA, recargos, cargo fijo y margen no están definidos. Un edificio de EDESUR también se factura con EDENOR G1.</td></tr>
+            <tr><td>Cierre mensual</td><td data-label="Implementado">El cron de las 07:00 UTC cierra los edificios pendientes del mes anterior, hasta cinco a la vez, y deja de iniciar nuevos a los 240 segundos. Los días siguientes retoman lo fallido o lo que no entró.</td><td data-label="Pendiente / límite actual">Debe validarse en producción con la ventana real de muestras diarias y los límites de duración de Vercel.</td></tr>
+            <tr><td>Archivos y aviso</td><td data-label="Implementado">Se genera el CSV genérico, un PDF por unidad, se suben a Cloudflare R2 y se registra cada <code>output_file</code>. Resend envía el CSV con una clave de idempotencia. Las descargas del panel regeneran los archivos desde las líneas.</td><td data-label="Pendiente / límite actual">Faltan credenciales reales, layout de archivo preferido por el administrador del piloto y una prueba de entrega completa de R2/Resend.</td></tr>
+            <tr><td>Panel</td><td data-label="Implementado">Permite administrar edificios, unidades y dispositivos; consultar tarifas; revisar, aprobar o deshacer períodos; calcular un mes o parte de un mes; y descargar CSV y PDF.</td><td data-label="Pendiente / límite actual">El estado <code>exported</code> no tiene quién lo asigne: hay que definir qué lo activa o eliminarlo.</td></tr>
+            <tr><td>Acceso</td><td data-label="Implementado">Login con email y contraseña, sesiones de 30 días, límite de intentos y datos limitados al administrador autenticado, con pruebas de integración.</td><td data-label="Pendiente / límite actual">Administradores, contraseñas y habilitación de dispositivos se cargan directamente en la base. No hay alta ni recuperación de contraseña.</td></tr>
           </tbody>
         </table>
       </section>
@@ -205,7 +205,7 @@
           <article class="gap">
             <span class="tag">Definiciones de negocio</span>
             <h3>Formato y tarifa del piloto</h3>
-            <p>Falta definir el layout del archivo, la referencia de cada unidad y las reglas finales que determinan el importe facturable.</p>
+            <p>Falta confirmar el layout del archivo (hoy <code>unidad, monto, kwh, fecha_inicio, fecha_fin</code>), la referencia de cada unidad, la tarifa por edificio y las reglas finales que determinan el importe facturable.</p>
           </article>
           <article class="gap">
             <span class="tag">Entorno operativo</span>
@@ -227,19 +227,19 @@
           <article class="step">
             <div class="phase">Fase 2</div>
             <div class="outcome">Cierre piloto</div>
-            <div class="work">Cargar la tarifa y el perfil CSV reales, configurar R2/Resend y ejecutar el cierre automatizado del mes anterior con un edificio.</div>
+            <div class="work">Resolver las decisiones de tarifa y CSV, configurar R2/Resend y ejecutar el cierre automatizado del mes anterior con un edificio.</div>
             <div class="gate"><b>Salida</b>El administrador recibe y revisa un CSV real generado desde muestras de Tuya.</div>
           </article>
           <article class="step">
             <div class="phase">Fase 3</div>
-            <div class="outcome">Acceso multiadministrador</div>
-            <div class="work">Implementar hash/verificación de contraseña, autorización de rutas y alcance de todas las lecturas y escrituras al <code>building_admin</code> de sesión.</div>
-            <div class="gate"><b>Salida</b>Cada administrador ve y modifica exclusivamente sus edificios.</div>
+            <div class="outcome">Alta de administradores</div>
+            <div class="work">Crear el flujo para dar de alta administradores, gestionar contraseñas y habilitar dispositivos sin tocar la base.</div>
+            <div class="gate"><b>Salida</b>Un cliente nuevo queda operativo sin intervención manual en la base.</div>
           </article>
           <article class="step">
             <div class="phase">Fase 4</div>
             <div class="outcome">Preparación productiva</div>
-            <div class="work">Ejecutar pruebas de punta a punta con servicios reales, resolver el lint global, instrumentar alertas y supervisar el primer cierre completo.</div>
+            <div class="work">Ejecutar pruebas de punta a punta con servicios reales, instrumentar alertas y supervisar el primer cierre completo.</div>
             <div class="gate"><b>Salida</b>Un ciclo real completado, trasladado a las expensas por el administrador y recuperable ante una falla.</div>
           </article>
         </div>
@@ -255,7 +255,7 @@
         <p class="section-intro">La aplicación de residentes, control remoto de carga, reservas, integración con cobranzas y conciliación de pagos siguen fuera del MVP.</p>
       </section>
 
-      <footer>Base del informe: código en <code>main</code> al 31 de agosto de 2026. Pruebas, TypeScript y build ejecutados localmente.</footer>
+      <footer>Base del informe: código en <code>main</code> al 5 de noviembre de 2026. Pruebas de integración y build según CI; no se verificó el estado de los servicios en producción.</footer>
     </main>
   </body>
 </html>
