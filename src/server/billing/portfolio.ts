@@ -1,13 +1,15 @@
 import { requireBuildingAdmin } from '@/infra/auth/session'
 import { prisma } from '@/infra/db/client'
 import { isFullBillingPeriod } from '@/lib/billing-period'
+import { billingPeriodWindow } from '@/lib/billing-period'
+import { normalizeDistribuidora } from '@/lib/distribuidora'
 import { ZERO } from '@/lib/money'
 import { currentMonthKey, lastClosedMonthKey, monthKey } from '@/lib/panel'
 import { deriveStatus } from '@/server/catalog'
-import { findBillingTariff } from '@/server/tariffs'
+import { BILLING_CLASSIFICATION } from '@/server/tariffs'
 
 export async function getPortfolio(year: number, month: number) {
-  const [buildings, tariff] = await Promise.all([
+  const [buildings, tariffs] = await Promise.all([
     prisma.building.findMany({
       where: { buildingAdminId: (await requireBuildingAdmin()).id },
       orderBy: { name: 'asc' },
@@ -37,8 +39,15 @@ export async function getPortfolio(year: number, month: number) {
         },
       },
     }),
-    findBillingTariff(year, month),
+    prisma.tariff.findMany({
+      where: {
+        classification: BILLING_CLASSIFICATION,
+        effectiveFrom: billingPeriodWindow(year, month).from,
+      },
+      select: { distribuidora: true },
+    }),
   ])
+  const tariffDistribuidoras = new Set(tariffs.map((tariff) => tariff.distribuidora))
   const now = new Date()
   return buildings.map(({ units, billingPeriods, ...building }) => {
     const devices = units.flatMap((unit) => unit.meterDevices)
@@ -55,7 +64,7 @@ export async function getPortfolio(year: number, month: number) {
       overdueCount: devices.filter(
         (device) => deriveStatus(device.samples[0]?.readAt ?? null, now) !== 'online',
       ).length,
-      hasTariff: tariff !== null,
+      hasTariff: tariffDistribuidoras.has(normalizeDistribuidora(building.distribuidora)),
       period: selected && {
         ...selected,
         lineCount: selected.billingLines.length,

@@ -16,7 +16,7 @@ const db = vi.hoisted(() => ({
 vi.mock('@/infra/db/client', () => ({
   prisma: {
     building: { findMany: db.buildings },
-    tariff: { findUnique: db.tariffs },
+    tariff: { findMany: db.tariffs },
     billingPeriod: { findMany: db.periods, findFirst: db.earliest },
   },
 }))
@@ -47,12 +47,12 @@ it('separates missing setup, stale readings and calculated periods across the po
     },
     { id: 'b', distribuidora: 'EDENOR', units: [], billingPeriods: [] },
   ])
-  db.tariffs.mockResolvedValue({ distribuidora: 'EDENOR', classification: 'G1' })
+  db.tariffs.mockResolvedValue([{ distribuidora: 'EDENOR' }])
   const rows = await getPortfolio(2026, 9)
   expect(rows[0]).toMatchObject({
     deviceCount: 2,
     overdueCount: 1,
-    hasTariff: true,
+    hasTariff: false,
     period: { id: 'approved' },
   })
   expect(rows[1]).toMatchObject({
@@ -72,6 +72,7 @@ it('keeps zero-charge units, warnings and exact decimal totals in the selected p
   db.buildings.mockResolvedValue([
     {
       id: 'a',
+      distribuidora: 'EDENOR',
       units: [],
       billingPeriods: [
         {
@@ -86,7 +87,7 @@ it('keeps zero-charge units, warnings and exact decimal totals in the selected p
       ],
     },
   ])
-  db.tariffs.mockResolvedValue(null)
+  db.tariffs.mockResolvedValue([])
   const [row] = await getPortfolio(2026, 9)
   expect(row.period).toMatchObject({ lineCount: 3, warningCount: 1, total: '0.3' })
 })
@@ -125,17 +126,16 @@ it('bounds month navigation by the earliest period, reaching at least the last c
   expect(bounds.min).toBe(lastClosedMonthKey())
 })
 
-it('marks every building unready when the selected month has no tariff', async () => {
-  db.buildings.mockResolvedValue([{ id: 'a', units: [], billingPeriods: [] }])
-  db.tariffs.mockResolvedValue(null)
-  expect((await getPortfolio(2026, 10))[0].hasTariff).toBe(false)
+it("checks each building against its own distribuidora's G1 tariff for the month", async () => {
+  db.buildings.mockResolvedValue([
+    { id: 'a', distribuidora: 'EDENOR', units: [], billingPeriods: [] },
+    { id: 'b', distribuidora: ' edesur', units: [], billingPeriods: [] },
+  ])
+  db.tariffs.mockResolvedValue([{ distribuidora: 'EDESUR' }])
+  const rows = await getPortfolio(2026, 10)
+  expect(rows.map((row) => row.hasTariff)).toEqual([false, true])
   expect(db.tariffs).toHaveBeenCalledWith({
-    where: {
-      distribuidora_classification_effectiveFrom: {
-        distribuidora: 'EDENOR',
-        classification: 'G1',
-        effectiveFrom: new Date('2026-10-01T03:00:00Z'),
-      },
-    },
+    where: { classification: 'G1', effectiveFrom: new Date('2026-10-01T03:00:00Z') },
+    select: { distribuidora: true },
   })
 })

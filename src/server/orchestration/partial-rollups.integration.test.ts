@@ -35,7 +35,7 @@ async function fixture() {
   identity.id = admin.id
   adminIds.push(admin.id)
   const building = await prisma.building.create({
-    data: { name: 'Rollup test', buildingAdminId: admin.id, distribuidora: `test-${admin.id}` },
+    data: { name: 'Rollup test', buildingAdminId: admin.id, distribuidora: 'EDENOR' },
   })
   const unit = await prisma.unit.create({ data: { buildingId: building.id, label: '1 A' } })
   const device = await prisma.meterDevice.create({

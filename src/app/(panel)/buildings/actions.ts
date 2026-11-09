@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 
 import { createBuilding, deleteBuilding, updateBuilding } from '@/server/catalog'
+import { DISTRIBUIDORAS, normalizeDistribuidora } from '@/server/tariffs'
 
 /**
  * Server actions backing the Buildings CRUD pages.
@@ -22,7 +23,10 @@ const buildingSchema = z.object({
     .max(200)
     .optional()
     .transform((v) => (v && v.length > 0 ? v : null)),
-  distribuidora: z.string().trim().min(1, 'Distribuidora requerida').max(60),
+  distribuidora: z
+    .string()
+    .transform(normalizeDistribuidora)
+    .pipe(z.enum(DISTRIBUIDORAS, { message: 'Elegí EDENOR o EDESUR' })),
   exportProfile: z.string().trim().min(1).max(60).default('generic'),
   timezone: z.string().trim().min(1).max(60).default('America/Argentina/Buenos_Aires'),
 })

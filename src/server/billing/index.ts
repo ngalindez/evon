@@ -5,7 +5,7 @@ import { BillingPeriodError } from '@/lib/billing-period'
 import { ZERO } from '@/lib/money'
 import { derivePeriodConsumption } from '@/server/metering'
 import { priceDailyConsumption } from '@/server/pricing'
-import { findBillingTariff } from '@/server/tariffs'
+import { BILLING_CLASSIFICATION, findBillingTariff, normalizeDistribuidora } from '@/server/tariffs'
 
 export * from './review'
 export * from './approve'
@@ -15,6 +15,7 @@ export * from './pending-count'
 export async function buildBillingLines(periodId: string): Promise<void> {
   const period = await prisma.billingPeriod.findUnique({
     where: { id: periodId },
+    include: { building: { select: { distribuidora: true } } },
   })
   if (!period) throw new Error(`BillingPeriod ${periodId} no existe`)
 
@@ -25,11 +26,13 @@ export async function buildBillingLines(periodId: string): Promise<void> {
       orderBy: { label: 'asc' },
     }),
     derivePeriodConsumption(period, { errorPolicy: 'omit-missing-readings' }),
-    findBillingTariff(period.year, period.month),
+    findBillingTariff(period.building.distribuidora, period.year, period.month),
   ])
 
   if (!tariff)
-    throw new BillingPeriodError(`No hay tarifa EDENOR G1 para ${period.month}/${period.year}`)
+    throw new BillingPeriodError(
+      `No hay tarifa ${normalizeDistribuidora(period.building.distribuidora)} ${BILLING_CLASSIFICATION} para ${period.month}/${period.year}`,
+    )
 
   const unitByDevice = new Map(
     units.flatMap((unit) => unit.meterDevices.map((device) => [device.id, unit.id] as const)),

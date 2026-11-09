@@ -76,10 +76,14 @@ describe('sample-derived billing', () => {
 
     await buildBillingLines(period.id)
 
+    expect(db.periodFindUnique).toHaveBeenCalledWith({
+      where: { id: period.id },
+      include: { building: { select: { distribuidora: true } } },
+    })
     expect(db.tariffFindUnique).toHaveBeenCalledWith({
       where: {
         distribuidora_classification_effectiveFrom: {
-          distribuidora: 'EDENOR',
+          distribuidora: 'EDESUR',
           classification: 'G1',
           effectiveFrom: period.periodStart,
         },
@@ -137,7 +141,7 @@ describe('sample-derived billing', () => {
     db.deviceFindMany.mockResolvedValue([])
     db.tariffFindUnique.mockResolvedValue(null)
     await expect(buildBillingLines(period.id)).rejects.toThrow(
-      'No hay tarifa EDENOR G1 para 7/2026',
+      'No hay tarifa EDESUR G1 para 7/2026',
     )
     expect(db.lineDeleteMany).not.toHaveBeenCalled()
     expect(db.lineCreateMany).not.toHaveBeenCalled()

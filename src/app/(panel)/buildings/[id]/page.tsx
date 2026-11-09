@@ -4,7 +4,7 @@ import { TableScroll } from '@/components/panel/TableScroll'
 import { argentinaClock } from '@/lib/billing-period'
 import { fmtNum } from '@/lib/format'
 import { getBuilding, listUnitsForBuilding } from '@/server/catalog'
-import { findBillingTariff } from '@/server/tariffs'
+import { BILLING_CLASSIFICATION, findBillingTariff, normalizeDistribuidora } from '@/server/tariffs'
 import { ArrowRight, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -12,12 +12,13 @@ import { notFound } from 'next/navigation'
 export default async function BuildingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const now = argentinaClock(new Date())
-  const [building, units, tariff] = await Promise.all([
-    getBuilding(id),
-    listUnitsForBuilding(id),
-    findBillingTariff(now.getUTCFullYear(), now.getUTCMonth() + 1),
-  ])
+  const [building, units] = await Promise.all([getBuilding(id), listUnitsForBuilding(id)])
   if (!building) notFound()
+  const tariff = await findBillingTariff(
+    building.distribuidora,
+    now.getUTCFullYear(),
+    now.getUTCMonth() + 1,
+  )
   const deviceCount = units.reduce((sum, unit) => sum + unit._count.meterDevices, 0)
   return (
     <div className="evk-page">
@@ -52,7 +53,7 @@ export default async function BuildingDetailPage({ params }: { params: Promise<{
         </Link>
         <Link href="/tariffs">
           <strong>
-            Tarifa EDENOR G1
+            Tarifa {normalizeDistribuidora(building.distribuidora)} {BILLING_CLASSIFICATION}
             <ArrowRight size={18} />
           </strong>
           <span>

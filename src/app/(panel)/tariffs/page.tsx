@@ -18,8 +18,8 @@ export default async function TariffsPage() {
           <p className="evk-eyebrow">Precio de la energía</p>
           <h1 className="evk-h1">Tarifas</h1>
           <p className="evk-lead">
-            Tarifas publicadas por ENRE, consultadas diariamente. Todos los cálculos usan EDENOR G1
-            del mes de consumo.
+            Tarifas publicadas por ENRE, consultadas diariamente. Cada consorcio paga la G1 de su
+            distribuidora, del mes de consumo.
           </p>
         </div>
       </div>
