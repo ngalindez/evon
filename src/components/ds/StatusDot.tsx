@@ -1,12 +1,13 @@
 'use client'
 import type { HTMLAttributes } from 'react'
 
-export type DeviceStatus = 'online' | 'idle' | 'offline'
+export type DeviceStatus = 'online' | 'idle' | 'offline' | 'disconnected'
 
 const LABELS: Record<DeviceStatus, string> = {
   online: 'Lectura reciente',
   idle: 'Lectura atrasada',
   offline: 'Sin lectura reciente',
+  disconnected: 'Desconectado',
 }
 
 export type StatusDotProps = HTMLAttributes<HTMLSpanElement> & {

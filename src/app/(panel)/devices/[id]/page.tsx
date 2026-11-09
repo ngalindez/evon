@@ -25,7 +25,7 @@ export default async function DeviceDetailPage({ params }: { params: Promise<{ i
   ])
 
   const now = new Date()
-  const status = deriveStatus(latest?.readAt ?? null, now)
+  const status = deriveStatus(latest?.readAt ?? null, now, latest?.rawPayload)
   const building = await getBuilding(device.unit.buildingId)
   const heading = device.label ?? `Medidor de ${device.unit.label}`
 

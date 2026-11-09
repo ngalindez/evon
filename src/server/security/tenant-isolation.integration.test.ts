@@ -207,7 +207,12 @@ describe.runIf(enabled)('administrator isolation against PostgreSQL', () => {
 
   it('keeps scheduled sampling independent of a browser session', async () => {
     identity.authenticated = false
-    cloud.readCounter.mockResolvedValue({ counterKwh: '3', readAt: new Date(), raw: {} })
+    cloud.readCounter.mockResolvedValue({
+      counterKwh: '3',
+      readAt: new Date(),
+      online: true,
+      raw: {},
+    })
     const result = await pollAllDevices()
     expect(result.failed).toBe(0)
     expect(result.ok).toBeGreaterThanOrEqual(2)

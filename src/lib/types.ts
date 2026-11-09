@@ -21,6 +21,11 @@ export interface CounterReading {
   counterKwh: string
   /** When the snapshot was taken. */
   readAt: Date
+  /**
+   * Whether the provider reported the device as connected. An offline device still returns its
+   * last reported counter, so the reading is kept, but the counter may be stale.
+   */
+  online: boolean
   raw: unknown
 }
 

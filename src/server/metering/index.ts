@@ -35,12 +35,12 @@ export async function readDeviceCounter(deviceId: string): Promise<MeterSample> 
 
 async function persistDeviceCounter(
   device: Pick<MeterDevice, 'id' | 'providerDeviceId'>,
-): Promise<MeterSample> {
+): Promise<MeterSample & { online: boolean }> {
   const connector = new TuyaConnector()
   await connector.authenticate()
   const reading = await connector.readCounter(device.providerDeviceId)
 
-  return prisma.meterSample.create({
+  const sample = await prisma.meterSample.create({
     data: {
       deviceId: device.id,
       counterKwh: reading.counterKwh,
@@ -48,6 +48,7 @@ async function persistDeviceCounter(
       readAt: reading.readAt,
     },
   })
+  return { ...sample, online: reading.online }
 }
 
 /** The most recent sample for a device, or null if it has never been read. */
@@ -61,39 +62,77 @@ export async function getLatestSample(deviceId: string): Promise<MeterSample | n
   })
 }
 
+/** Outcome of reading a set of devices; device IDs are the provider (Tuya) IDs. */
+export type CounterReadReport = {
+  total: number
+  ok: number
+  failed: number
+  /** Devices that could not be read at all, with the provider's error message. */
+  failures: { providerDeviceId: string; error: string }[]
+  /** Devices read while reported offline: their counter may be stale. */
+  offline: string[]
+}
+
 /**
- * Read every device's counter and store a sample. Called by the daily poll cron.
- *
- * One failure (offline breaker, bad creds) doesn't stop the others — it's logged and counted.
+ * Read each device and store a sample. One failure (unreachable breaker, provider error) never
+ * stops the others: it is logged and reported.
  */
-export async function pollAllDevices(): Promise<{ total: number; ok: number; failed: number }> {
-  const devices = await prisma.meterDevice.findMany({
-    select: { id: true, providerDeviceId: true },
-  })
-  let ok = 0
-  let failed = 0
+async function readDevices(
+  devices: Pick<MeterDevice, 'id' | 'providerDeviceId'>[],
+  source: string,
+): Promise<CounterReadReport> {
+  const report: CounterReadReport = {
+    total: devices.length,
+    ok: 0,
+    failed: 0,
+    failures: [],
+    offline: [],
+  }
   // ponytail: sequential loop. Parallelize / batch by connection if device count grows large.
-  for (const d of devices) {
+  for (const device of devices) {
     try {
-      await persistDeviceCounter(d)
-      ok++
+      const sample = await persistDeviceCounter(device)
+      report.ok++
+      if (!sample.online) {
+        report.offline.push(device.providerDeviceId)
+        logger.warn(`${source}: device offline, stored its last reported counter`, {
+          deviceId: device.id,
+          providerDeviceId: device.providerDeviceId,
+        })
+      }
     } catch (err) {
-      failed++
-      logger.warn('poll-samples: device read failed', {
-        deviceId: d.id,
-        error: err instanceof Error ? err.message : String(err),
+      const error = err instanceof Error ? err.message : String(err)
+      report.failed++
+      report.failures.push({ providerDeviceId: device.providerDeviceId, error })
+      logger.warn(`${source}: device read failed`, {
+        deviceId: device.id,
+        providerDeviceId: device.providerDeviceId,
+        error,
       })
     }
   }
-  return { total: devices.length, ok, failed }
+  return report
 }
 
-export async function readBuildingCounters(buildingId: string): Promise<void> {
+/** Read every device's counter and store a sample. Called by the daily poll cron. */
+export async function pollAllDevices(): Promise<CounterReadReport> {
+  const devices = await prisma.meterDevice.findMany({
+    select: { id: true, providerDeviceId: true },
+  })
+  return readDevices(devices, 'poll-samples')
+}
+
+/**
+ * Fresh counters for a building's close. Best effort: a breaker that cannot be read does not stop
+ * the close, because the daily poll already stored that morning's closing reading. If neither
+ * read exists, the device ends up under "Lecturas incompletas".
+ */
+export async function readBuildingCounters(buildingId: string): Promise<CounterReadReport> {
   const devices = await prisma.meterDevice.findMany({
     where: { unit: { buildingId } },
     select: { id: true, providerDeviceId: true },
   })
-  for (const device of devices) await persistDeviceCounter(device)
+  return readDevices(devices, 'monthly-close')
 }
 
 export type Granularity = 'day' | 'week' | 'month'

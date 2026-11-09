@@ -15,7 +15,7 @@ vi.mock('@/infra/db/client', () => ({
   },
 }))
 
-import { createMeterDevice } from './index'
+import { createMeterDevice, deriveStatus } from './index'
 
 describe('createMeterDevice', () => {
   beforeEach(() => meterDeviceCreate.mockReset())
@@ -33,5 +33,23 @@ describe('createMeterDevice', () => {
         unit: { connect: { id: input.unitId, building: { buildingAdminId: 'admin-a' } } },
       },
     })
+  })
+})
+
+describe('deriveStatus', () => {
+  const now = new Date('2026-11-09T12:00:00Z')
+  const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 60 * 60 * 1000)
+
+  it('ages a reading from recent to overdue to stale', () => {
+    expect(deriveStatus(hoursAgo(2), now)).toBe('online')
+    expect(deriveStatus(hoursAgo(48), now)).toBe('idle')
+    expect(deriveStatus(hoursAgo(24 * 8), now)).toBe('offline')
+    expect(deriveStatus(null, now)).toBe('offline')
+  })
+
+  it('marks a fresh reading of a breaker reported offline as disconnected', () => {
+    expect(deriveStatus(hoursAgo(2), now, { device: { online: false } })).toBe('disconnected')
+    expect(deriveStatus(hoursAgo(2), now, { device: { online: true } })).toBe('online')
+    expect(deriveStatus(hoursAgo(2), now, { source: 'seed' })).toBe('online')
   })
 })

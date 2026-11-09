@@ -48,20 +48,52 @@ describe('TuyaConnector', () => {
           result: [{ code: 'total_forward_energy', value: 1234 }],
         }),
       )
+      .mockResolvedValueOnce(
+        jsonResponse({ success: true, result: { online: true, update_time: 1793000000 } }),
+      )
 
     const connector = new TuyaConnector()
     await connector.authenticate()
     const reading = await connector.readCounter('device-1')
 
     expect(reading.counterKwh).toBe('1.234')
-    expect(reading.raw).toMatchObject({ scale: 3 })
+    expect(reading.online).toBe(true)
+    expect(reading.raw).toMatchObject({
+      scale: 3,
+      device: { online: true, updateTime: 1793000000 },
+    })
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       'https://tuya.example.test/v1.0/token?grant_type=1',
       'https://tuya.example.test/v1.0/devices/device-1/specifications',
       'https://tuya.example.test/v1.0/devices/device-1/status',
+      'https://tuya.example.test/v1.0/devices/device-1',
     ])
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
       headers: expect.objectContaining({ client_id: 'project-access-key' }),
     })
+  })
+
+  it('keeps the last counter of an offline breaker but flags it', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, result: { access_token: 'token' } }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          result: {
+            status: [{ code: 'total_forward_energy', values: JSON.stringify({ scale: 2 }) }],
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ success: true, result: [{ code: 'total_forward_energy', value: 136075 }] }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ success: true, result: { online: false } }))
+
+    const connector = new TuyaConnector()
+    await connector.authenticate()
+    const reading = await connector.readCounter('device-1')
+
+    expect(reading).toMatchObject({ counterKwh: '1360.75', online: false })
+    expect(reading.raw).toMatchObject({ device: { online: false, updateTime: null } })
   })
 })

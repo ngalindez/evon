@@ -16,6 +16,7 @@ type TuyaResponse<T> = {
 type StatusItem = { code: string; value: unknown }
 type SpecificationItem = { code: string; values: string }
 type DeviceSpecifications = { status: SpecificationItem[] }
+type DeviceDetails = { online?: unknown; update_time?: unknown }
 
 /**
  * Tuya cloud connector.
@@ -67,10 +68,21 @@ export class TuyaConnector {
     const counterKwh = money(energy.value)
       .div(money(10).pow(scale as number))
       .toString()
+    // The status endpoint returns the last reported values even when the breaker is offline, so
+    // ask for the connection state too. An offline reading is still stored (the counter is
+    // cumulative and catches up when the breaker reconnects), but it is flagged.
+    const device = await this.signedGet<DeviceDetails>(`/v1.0/devices/${providerDeviceId}`)
+    const online = device.result.online === true
     return {
       counterKwh,
       readAt: new Date(),
-      raw: { scale, specifications, status: res },
+      online,
+      raw: {
+        scale,
+        specifications,
+        status: res,
+        device: { online, updateTime: device.result.update_time ?? null },
+      },
     }
   }
 

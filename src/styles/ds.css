@@ -547,7 +547,8 @@
 .evon-statusdot__dot--idle {
   background: var(--charge-idle);
 }
-.evon-statusdot__dot--offline {
+.evon-statusdot__dot--offline,
+.evon-statusdot__dot--disconnected {
   background: var(--charge-offline);
 }
 .evon-statusdot--pulse .evon-statusdot__dot--online {

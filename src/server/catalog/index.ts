@@ -31,8 +31,28 @@ export type DeviceRow = {
   lastReadAt: Date | null
 }
 
-export function deriveStatus(readAt: Date | null, now: Date): DeviceStatus {
+/** True when the stored provider response says the breaker was offline at read time. */
+export function reportedOffline(rawPayload: unknown): boolean {
+  if (typeof rawPayload !== 'object' || rawPayload === null) return false
+  const device = (rawPayload as { device?: unknown }).device
+  return (
+    typeof device === 'object' &&
+    device !== null &&
+    (device as { online?: unknown }).online === false
+  )
+}
+
+/**
+ * Panel status of a device from its latest sample. A breaker that the provider reported offline
+ * is "Desconectado" even with a fresh sample, because its counter may be stale.
+ */
+export function deriveStatus(
+  readAt: Date | null,
+  now: Date,
+  rawPayload: unknown = null,
+): DeviceStatus {
   if (!readAt) return 'offline'
+  if (reportedOffline(rawPayload)) return 'disconnected'
   const ageMs = now.getTime() - readAt.getTime()
   const day = 24 * 60 * 60 * 1000
   if (ageMs < day) return 'online'
@@ -64,7 +84,7 @@ export async function listDeviceRows(
       buildingName: d.unit.building.name,
       label: d.label,
       providerDeviceId: d.providerDeviceId,
-      status: deriveStatus(latest?.readAt ?? null, now),
+      status: deriveStatus(latest?.readAt ?? null, now, latest?.rawPayload),
       lastCounterKwh: latest ? latest.counterKwh.toString() : null,
       lastReadAt: latest?.readAt ?? null,
     }

@@ -253,6 +253,7 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
     const good = (await fixture()).building
     vi.mocked(readBuildingCounters).mockImplementation(async (buildingId) => {
       if (buildingId === bad.id) throw new Error('private-provider-detail')
+      return { total: 0, ok: 0, failed: 0, failures: [], offline: [] }
     })
     const cutoff = () => Date.now() + 60_000
 

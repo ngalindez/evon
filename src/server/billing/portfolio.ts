@@ -18,7 +18,11 @@ export async function getPortfolio(year: number, month: number) {
           include: {
             meterDevices: {
               select: {
-                samples: { orderBy: { readAt: 'desc' }, take: 1, select: { readAt: true } },
+                samples: {
+                  orderBy: { readAt: 'desc' },
+                  take: 1,
+                  select: { readAt: true, rawPayload: true },
+                },
               },
             },
           },
@@ -62,7 +66,9 @@ export async function getPortfolio(year: number, month: number) {
       unitCount: units.length,
       deviceCount: devices.length,
       overdueCount: devices.filter(
-        (device) => deriveStatus(device.samples[0]?.readAt ?? null, now) !== 'online',
+        (device) =>
+          deriveStatus(device.samples[0]?.readAt ?? null, now, device.samples[0]?.rawPayload) !==
+          'online',
       ).length,
       hasTariff: tariffDistribuidoras.has(normalizeDistribuidora(building.distribuidora)),
       period: selected && {
