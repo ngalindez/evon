@@ -37,14 +37,16 @@ openssl rand -base64 32      # use for CRON_SECRET
 
 ## Logging in
 
-There is no signup screen, and seeded admins have no password. Generate a hash:
+There is no signup screen, and seeded admins have no password. The Evon team provisions admins
+from the command line, against the database in `DATABASE_URL` (the script prints its host first):
 
 ```bash
-read -rs PASSWORD && PASSWORD="$PASSWORD" pnpm exec tsx -e "import { hashPassword } from './src/infra/auth/password'; hashPassword(process.env.PASSWORD!).then(console.log)"
+pnpm admin:create --email admin@example.com --name "Nombre Apellido"   # asks for the password
+pnpm admin:register-device --email admin@example.com --device <tuyaDeviceId>
 ```
 
-Store the output in `building_admins.password_hash` for that admin. To let an admin attach a device
-in the panel, first insert its Tuya device ID into `meter_device_registrations`.
+`admin:create` also resets the password of an existing admin, which signs out their sessions.
+A device must be registered to an admin before that admin can attach it in the panel.
 
 ## Scripts
 
@@ -62,6 +64,9 @@ in the panel, first insert its Tuya device ID into `meter_device_registrations`.
 | `pnpm prisma:studio` | Prisma Studio |
 | `pnpm db:push` | Push the schema without a migration |
 | `pnpm db:seed` | Replace business data with demo data |
+| `pnpm admin:create` | Create an admin or reset their password |
+| `pnpm admin:register-device` | Allow a Tuya device for an admin |
+| `pnpm pilot:check` | Pre-pilot checklist of services, data, tariffs and breakers |
 
 ## Daily crons
 
@@ -78,6 +83,10 @@ failed building does not stop the others. Later daily runs pick up what failed o
 reclaim `processing` periods older than 15 minutes. The response lists `closed`, `failed` and
 `deferred`, with status 500 if any building failed. See
 `src/server/orchestration/monthly-close-queue.ts` and `src/server/orchestration/billing-cycle.ts`.
+
+When a job needs attention (a failed import or close, a breaker that could not be read or is
+offline), the team gets one email per job and day at `OPS_ALERT_EMAIL`. Without it, alerts are
+only logged.
 
 ## Deployment
 

@@ -157,7 +157,7 @@
 
       <section>
         <h2>Validación actual</h2>
-        <p class="section-intro">Estos resultados verifican la lógica. No constituyen una ejecución de punta a punta contra dispositivos Tuya, R2, Resend ni una base de producción. De las 117 pruebas, 104 corren sin base de datos y 13 de integración corren contra Postgres en CI.</p>
+        <p class="section-intro">Estos resultados verifican la lógica. No constituyen una ejecución de punta a punta contra dispositivos Tuya, R2, Resend ni una base de producción. De las 132 pruebas, 115 corren sin base de datos y 17 de integración corren contra Postgres.</p>
         <div class="metrics">
           <div class="metric"><b>117</b><span>pruebas automatizadas</span></div>
           <div class="metric"><b>32</b><span>archivos de prueba</span></div>
@@ -170,8 +170,8 @@
         <p class="section-intro">El cron cierra todos los edificios pendientes, hasta cinco a la vez. Si una etapa falla, ese período queda en <code>failed</code> y se reintenta en días siguientes; al completar, pasa a <code>pending_review</code>.</p>
         <div class="flow">
           <div class="flow-step"><span>01</span><strong>Tarifas y muestras</strong><p>Los crons diarios importan tarifas de ENRE y guardan el contador acumulado de cada dispositivo Tuya.</p></div>
-          <div class="flow-step"><span>02</span><strong>Consumo mensual</strong><p>Se calculan diferencias diarias. Un dispositivo con días faltantes queda fuera; un contador que retrocede hace fallar el cierre.</p></div>
-          <div class="flow-step"><span>03</span><strong>Facturación</strong><p>Se agrupa por unidad y se aplica la tarifa EDENOR G1 del mes.</p></div>
+          <div class="flow-step"><span>02</span><strong>Consumo mensual</strong><p>Se calculan diferencias diarias. Un día sin lectura se cobra en la lectura siguiente y queda avisado; sin lectura de cierre, el dispositivo queda fuera; un contador que retrocede hace fallar el cierre.</p></div>
+          <div class="flow-step"><span>03</span><strong>Facturación</strong><p>Se agrupa por unidad y se aplica la tarifa G1 del mes de la distribuidora del edificio.</p></div>
           <div class="flow-step"><span>04</span><strong>Artefactos</strong><p>Se generan CSV y PDF por unidad, se guardan en R2 y se registran.</p></div>
           <div class="flow-step"><span>05</span><strong>Revisión</strong><p>Se adjunta el CSV por email y el período queda pendiente de aprobación.</p></div>
         </div>
@@ -185,11 +185,11 @@
           </thead>
           <tbody>
             <tr><td>Medición</td><td data-label="Implementado">Se almacenan muestras crudas del contador, se grafican series de uso y se deriva consumo diario y mensual. Tuya autentica, consulta la escala real del dispositivo y lee <code>total_forward_energy</code>; la lectura contra el proyecto <code>Evon-west</code> se verificó el 9 de septiembre de 2026.</td><td data-label="Pendiente / límite actual">Falta validar los dispositivos del piloto y la disponibilidad de la API de Tuya durante un mes completo. Un dispositivo sin muestras diarias completas queda fuera del cargo, y la línea lo informa.</td></tr>
-            <tr><td>Facturación</td><td data-label="Implementado">Las líneas se recalculan desde las muestras con la tarifa EDENOR G1 del mes, importada de ENRE; se guarda el detalle de precio diario y el importe final se redondea a dos decimales.</td><td data-label="Pendiente / límite actual">El modelo cubre solo el cargo variable por kWh. IVA, recargos, cargo fijo y margen no están definidos. Un edificio de EDESUR también se factura con EDENOR G1.</td></tr>
+            <tr><td>Facturación</td><td data-label="Implementado">Las líneas se recalculan desde las muestras con la tarifa G1 del mes de la distribuidora de cada edificio, importada de ENRE; se guarda el detalle de precio diario y el importe final se redondea a dos decimales.</td><td data-label="Pendiente / límite actual">El modelo cubre solo el cargo variable por kWh. IVA, recargos, cargo fijo y margen no están definidos. Falta confirmar que G1 es la categoría correcta.</td></tr>
             <tr><td>Cierre mensual</td><td data-label="Implementado">El cron de las 07:00 UTC cierra los edificios pendientes del mes anterior, hasta cinco a la vez, y deja de iniciar nuevos a los 240 segundos. Los días siguientes retoman lo fallido o lo que no entró.</td><td data-label="Pendiente / límite actual">Debe validarse en producción con la ventana real de muestras diarias y los límites de duración de Vercel.</td></tr>
             <tr><td>Archivos y aviso</td><td data-label="Implementado">Se genera el CSV genérico, un PDF por unidad, se suben a Cloudflare R2 y se registra cada <code>output_file</code>. Resend envía el CSV con una clave de idempotencia. Las descargas del panel regeneran los archivos desde las líneas.</td><td data-label="Pendiente / límite actual">Faltan credenciales reales, layout de archivo preferido por el administrador del piloto y una prueba de entrega completa de R2/Resend.</td></tr>
             <tr><td>Panel</td><td data-label="Implementado">Permite administrar edificios, unidades y dispositivos; consultar tarifas; revisar, aprobar o deshacer períodos; calcular un mes o parte de un mes; y descargar CSV y PDF.</td><td data-label="Pendiente / límite actual">El estado <code>exported</code> no tiene quién lo asigne: hay que definir qué lo activa o eliminarlo.</td></tr>
-            <tr><td>Acceso</td><td data-label="Implementado">Login con email y contraseña, sesiones de 30 días, límite de intentos y datos limitados al administrador autenticado, con pruebas de integración.</td><td data-label="Pendiente / límite actual">Administradores, contraseñas y habilitación de dispositivos se cargan directamente en la base. No hay alta ni recuperación de contraseña.</td></tr>
+            <tr><td>Acceso</td><td data-label="Implementado">Login con email y contraseña, sesiones de 30 días, límite de intentos y datos limitados al administrador autenticado, con pruebas de integración.</td><td data-label="Pendiente / límite actual">Administradores, contraseñas y habilitación de dispositivos se cargan con <code>pnpm admin:create</code> y <code>pnpm admin:register-device</code>. No hay pantalla de alta ni recuperación de contraseña.</td></tr>
           </tbody>
         </table>
       </section>

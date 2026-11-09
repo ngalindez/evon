@@ -64,7 +64,8 @@ Out of scope (roadmap):
 - **Database**: Neon (Postgres). Two URLs: pooled (queries) and direct (migrations).
 - **ORM / migrations**: Prisma. Production builds run `prisma migrate deploy` (`vercel.json`).
 - **File storage**: Cloudflare R2.
-- **Email**: Resend.
+- **Email**: Resend. Period-ready emails to the admin, and team alerts to `OPS_ALERT_EMAIL`
+  (`src/infra/notifications/alerts.ts`; only logged when it is not set).
 - **Package manager**: pnpm.
 - **Lint/format**: Biome. **Tests**: Vitest. **Validation**: Zod. **UI**: Tailwind plus the design
   tokens in `src/styles/`. **PDF**: pdf-lib. **ENRE HTML parsing**: cheerio.
@@ -99,7 +100,7 @@ evon/
 |  |- components/panel/             # panel components
 |  |- styles/                       # tokens + stylesheets
 |  |- server/                       # business logic (server-only)
-|  |  |- catalog/  metering/  tariffs/  pricing/  billing/  output/  demo/
+|  |  |- catalog/  metering/  tariffs/  pricing/  billing/  output/  demo/  provisioning/
 |  |  |- orchestration/billing-cycle.ts  orchestration/monthly-close-queue.ts
 |  |  |- security/                  # tenant-isolation integration test
 |  |- connectors/tuya/              # project-wide Tuya integration
@@ -107,6 +108,7 @@ evon/
 |  |- infra/                        # support
 |  |  |- auth/  config/  db/  notifications/  storage/  observability/
 |  |- lib/                          # shared types, Money/Decimal, billing-period helpers, utils
+|- scripts/                        # Evon team CLIs: admin.ts (provisioning), pilot-check.ts
 |- vercel.json                      # build command + the three daily Cron Jobs
 |- .env.example
 |- docker-compose.yml               # local Postgres for development
@@ -134,11 +136,12 @@ Key relations and notes:
   every device belongs to the same Tuya project.
 - `meter_device_registrations` is the allowlist of Tuya device IDs an admin may attach. A device ID
   must be registered to that admin before it can be added in the panel. The panel cannot create
-  registrations.
+  registrations; `pnpm admin:register-device` does.
 - `tariffs` does not belong to a building. One row per distribuidora + classification (G1/G2/G3) +
   month, so each ENRE publication produces 6 rows. `source_url` records the publication.
 - `meter_samples.device_id` -> `meter_devices`. Each row stores a cumulative kWh counter and the
-  raw Tuya response. Period consumption is derived from the daily sample deltas.
+  raw Tuya response, including `device.online`. Period consumption is derived from the daily
+  sample deltas.
 - `billing_periods` is unique per building + `period_start` + `period_end`, so a month can have
   partial periods besides the full one. A partial unique index allows only one `pending_review`
   period per building + month.
@@ -170,15 +173,19 @@ Key relations and notes:
 1. Vercel Cron calls `/api/cron/sync-tariffs` daily at 05:00 UTC. It imports ENRE publications from
    October 2026 through the current month. A month with neither 0 nor 6 stored rows fails the sync.
 2. Vercel Cron calls `/api/cron/poll-samples` daily at 06:00 UTC and stores each device's
-   cumulative counter. One failed device is logged and does not stop the others.
+   cumulative counter. One failed device is logged and does not stop the others. A device Tuya
+   reports offline is still stored (its last counter) and flagged; the panel shows it as
+   "Desconectado". Failed and offline devices raise a team alert.
 3. Vercel Cron calls `/api/cron/monthly-close` daily at 07:00 UTC. It closes every building whose
    prior month is due, up to five at a time, and stops starting new ones after 240 seconds. A
    building that fails stays `failed` without stopping the others. Untried buildings run first,
    then the oldest retries. Later daily runs pick up what failed or did not fit, and a `processing`
-   period older than 15 minutes counts as abandoned and is reclaimed.
-4. Each close snapshots the building's counters, derives daily consumption from `meter_samples`,
-   prices it with the EDENOR G1 tariff of the billed month for every building, and generates
-   `billing_lines` (including units at $0). A missing tariff fails the close.
+   period older than 15 minutes counts as abandoned and is reclaimed. Failed and deferred
+   buildings raise a team alert with the real cause; the admin only sees a generic message.
+4. Each close snapshots the building's counters best effort (an unreadable breaker is alerted, not
+   fatal: the 06:00 poll already stored the closing reading), derives daily consumption from
+   `meter_samples`, prices it with the G1 tariff of the building's distribuidora for the billed
+   month, and generates `billing_lines` (including units at $0). A missing tariff fails the close.
 5. Generate CSV (generic profile) + per-unit PDFs and upload them to R2. Email the admin with the
    CSV attached. State: `pending_review`.
 6. The admin reviews, approves, and enters the amounts into the expensas statement by hand,
@@ -187,14 +194,19 @@ Key relations and notes:
 
 Consumption edge cases:
 
-- A device with a missing daily sample is left out of the charge. The unit's line stays, possibly
-  at $0, and `billing_lines.detail` lists the device under "Lecturas incompletas".
+- A device is billed when it has the closing-day sample and at least one earlier sample in the
+  window. A day without a sample stays at 0 kWh: its consumption shows up in the next sample
+  (the counter is cumulative) and `billing_lines.detail` lists it under "Días sin lectura". A
+  device installed mid-month starts at its first sample.
+- A device without the closing-day sample, or without any earlier sample, is left out of the
+  charge. The unit's line stays, possibly at $0, under "Lecturas incompletas".
 - A decreasing counter fails the close (`El contador retrocedió`). Only the usage graph treats a
   drop as a device reset.
 
 On-demand calculation: the review page can calculate a month through yesterday, including a partial
 month. It uses the stored samples and goes straight to `approved`, without a new counter read, R2
-upload or email. Approved partial periods cannot be reverted.
+upload or email. Approved partial periods cannot be reverted. Exception: retrying a `failed` full
+month from the panel follows the automatic close (fresh counters, R2, email, `pending_review`).
 
 See ADR 0001 for the state machine. No code sets the `exported` state yet.
 
@@ -207,10 +219,11 @@ See ADR 0001 for the state machine. No code sets the `exported` state yet.
       (`unidad, monto, kwh, fecha_inicio, fecha_fin`). Other layouts are added as new profiles.
 - [ ] **Detailed tariff rules** (VAT, surcharges, fixed charge). For now:
       `amount = kWh x price_per_kwh` with ENRE's variable charge and no margin.
-- [ ] **Tariff selection**: every building is billed at EDENOR G1, even when
-      `buildings.distribuidora` is EDESUR. Confirm this or select by building.
-- [ ] **Admin provisioning**: admins, passwords and device registrations are created directly in
-      the database. There is no signup, password reset or registration screen.
+- [ ] **Tariff category**: each building is billed at the G1 tariff of its distribuidora
+      (EDENOR or EDESUR). Confirm that G1 is the right category for the pilot.
+- [ ] **Admin provisioning**: admins, passwords and device registrations are created with
+      `pnpm admin:create` and `pnpm admin:register-device`. There is no signup, password reset or
+      registration screen.
 - [ ] **`exported` state**: define what sets it, or remove it.
 - [ ] **Pilot building**: not yet identified. It unblocks the CSV layout and the tariff
       numbers.
@@ -224,6 +237,8 @@ See ADR 0001 for the state machine. No code sets the `exported` state yet.
   monthly review, approval and downloads.
 - CSV/PDF generation, Cloudflare R2 upload and Resend email delivery are implemented but require
   real service credentials and an end-to-end pilot execution.
+- Team alerts by email, offline-breaker detection and `pnpm pilot:check` are implemented. See
+  `docs/pilot-runbook.md` for the pilot checklist.
 
 ## Running locally
 
@@ -234,6 +249,9 @@ pnpm prisma migrate dev
 pnpm db:seed                    # optional demo data; wipes business tables
 pnpm dev                        # Next.js
 pnpm test                       # Vitest; integration tests need TEST_DATABASE_URL
+pnpm admin:create --email <email> --name <name>          # create an admin or reset a password
+pnpm admin:register-device --email <email> --device <id> # allow a Tuya device for that admin
+pnpm pilot:check                # readiness checklist against the configured services
 ```
 
-Seeded admins have no password. See `README.md` to set one.
+Seeded admins have no password: set one with `pnpm admin:create --email <email>`.

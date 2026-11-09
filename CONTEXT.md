@@ -19,8 +19,8 @@ Evon's paying customer; manages several Buildings (~13). The tenant root. NOT an
 _Avoid_: admin, administrator (ambiguous with Evon staff), customer, company.
 
 **Distribuidora**:
-The electricity utility (EDESUR / EDENOR). Stored on each Building. Billing currently uses the
-EDENOR G1 Tariff for every Building.
+The electricity utility (EDESUR / EDENOR). Stored on each Building. Each Building is billed at
+the G1 Tariff of its Distribuidora.
 _Avoid_: provider, utility company.
 
 **ENRE**:
