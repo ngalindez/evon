@@ -2,6 +2,7 @@ const identity = vi.hoisted(() => ({ id: '' }))
 vi.mock('@/infra/auth/session', () => ({ requireBuildingAdmin: async () => identity }))
 import { randomUUID } from 'node:crypto'
 import { prisma } from '@/infra/db/client'
+import { sendOpsAlert } from '@/infra/notifications/alerts'
 import { sendPeriodReadyEmail } from '@/infra/notifications/email'
 import { putObject } from '@/infra/storage/r2'
 import { billingPeriodWindow } from '@/lib/billing-period'
@@ -18,8 +19,15 @@ vi.mock('@/infra/storage/r2', () => ({ putObject: vi.fn() }))
 vi.mock('@/infra/notifications/email', () => ({ sendPeriodReadyEmail: vi.fn() }))
 vi.mock('@/server/metering', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/server/metering')>()),
-  readBuildingCounters: vi.fn(),
+  readBuildingCounters: vi.fn(async () => ({
+    total: 0,
+    ok: 0,
+    failed: 0,
+    failures: [],
+    offline: [],
+  })),
 }))
+vi.mock('@/infra/notifications/alerts', () => ({ sendOpsAlert: vi.fn() }))
 
 const databaseUrl = process.env.TEST_DATABASE_URL
 const enabled =
@@ -116,6 +124,29 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
     const recovered = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron')
     expect(recovered).toMatchObject({ id: failed.id, status: 'pending_review', error: null })
   })
+  it('closes past an unreadable breaker using the morning reading, and alerts the team', async () => {
+    const { building, device } = await fixture()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-10-02T12:00:00Z'))
+    vi.mocked(readBuildingCounters).mockResolvedValueOnce({
+      total: 1,
+      ok: 0,
+      failed: 1,
+      failures: [{ providerDeviceId: device.providerDeviceId, error: 'Tuya HTTP 504' }],
+      offline: [],
+    })
+    const closed = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron')
+    expect(closed).toMatchObject({ status: 'pending_review', error: null })
+    expect(sendOpsAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: `close-devices-${closed.id}`,
+        lines: expect.arrayContaining([
+          `Sin respuesta: ${device.providerDeviceId} (Tuya HTTP 504)`,
+        ]),
+      }),
+    )
+  })
+
   it('approves partials, preserves their downloads, and independently closes the full month', async () => {
     const { building } = await fixture()
     vi.useFakeTimers({ toFake: ['Date'] })

@@ -2,6 +2,7 @@ import { getBuilding } from '@/server/catalog'
 import { type BillingPeriod, Prisma } from '@prisma/client'
 
 import { prisma } from '@/infra/db/client'
+import { sendOpsAlert } from '@/infra/notifications/alerts'
 import { sendPeriodReadyEmail } from '@/infra/notifications/email'
 import { logger } from '@/infra/observability/logger'
 import {
@@ -100,7 +101,24 @@ export async function runMonthlyCloseForBuilding(
   if (period.status !== 'processing') return period
 
   try {
-    if (trigger === 'cron') await readBuildingCounters(buildingId)
+    if (trigger === 'cron') {
+      const reads = await readBuildingCounters(buildingId)
+      if (reads.failed > 0 || reads.offline.length > 0) {
+        const building = await prisma.building.findUnique({
+          where: { id: buildingId },
+          select: { name: true },
+        })
+        await sendOpsAlert({
+          key: `close-devices-${period.id}`,
+          subject: `Cierre ${month}/${year}: medidores sin lectura fresca`,
+          lines: [
+            `Consorcio ${building?.name ?? buildingId}. El cierre siguió con la lectura diaria de esos medidores.`,
+            ...reads.failures.map((f) => `Sin respuesta: ${f.providerDeviceId} (${f.error})`),
+            ...reads.offline.map((id) => `Desconectado en Tuya: ${id}`),
+          ],
+        })
+      }
+    }
     await buildBillingLines(period.id)
     if (trigger === 'cron') {
       const artifacts = await generatePeriodArtifacts(period.id)
@@ -142,12 +160,15 @@ export async function runMonthlyCloseForBuilding(
       where: { id: period.id },
       data: { status: 'failed', error: message },
     })
+    // The administrator sees `message`; the logs and the team alert keep the real cause.
+    const cause = error instanceof Error ? error.message : String(error)
     logger.error('billing-cycle: monthly close failed', {
       buildingId,
       year,
       month,
       error: message,
+      cause,
     })
-    throw new BillingPeriodError(message)
+    throw new BillingPeriodError(message, { cause })
   }
 }

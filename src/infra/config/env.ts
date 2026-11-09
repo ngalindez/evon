@@ -18,6 +18,9 @@ const envSchema = z.object({
   // Resend (email). Optional until notifications are wired.
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
+  // Evon team address(es), comma-separated, for cron and device alerts. Optional: alerts are
+  // only logged without it.
+  OPS_ALERT_EMAIL: z.string().optional(),
 
   // Cloudflare R2 (S3-compatible). Optional until storage is wired.
   R2_ACCOUNT_ID: z.string().optional(),

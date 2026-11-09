@@ -16,12 +16,19 @@ export async function closeDueBuildings(
   year: number,
   month: number,
   startCutoff: number,
-): Promise<{ closed: string[]; failed: string[]; deferred: number }> {
+): Promise<{
+  closed: string[]
+  failed: string[]
+  /** Why each failed building failed: the real cause, for logs and the team alert. */
+  errors: { buildingId: string; buildingName: string; error: string }[]
+  deferred: number
+}> {
   const window = billingPeriodWindow(year, month)
   const buildings = await prisma.building.findMany({
     orderBy: { createdAt: 'asc' },
     select: {
       id: true,
+      name: true,
       billingPeriods: {
         where: { periodStart: window.from, periodEnd: window.to },
         select: { status: true, updatedAt: true },
@@ -29,6 +36,7 @@ export async function closeDueBuildings(
       },
     },
   })
+  const names = new Map(buildings.map((building) => [building.id, building.name]))
   const now = new Date()
   const queue = buildings
     .map(({ id, billingPeriods: [period] }) => ({ id, period }))
@@ -38,6 +46,7 @@ export async function closeDueBuildings(
 
   const closed: string[] = []
   const failed: string[] = []
+  const errors: { buildingId: string; buildingName: string; error: string }[] = []
   await Promise.all(
     Array.from({ length: CONCURRENCY }, async () => {
       while (Date.now() < startCutoff) {
@@ -47,14 +56,22 @@ export async function closeDueBuildings(
           await runMonthlyCloseForBuilding(buildingId, year, month, 'cron')
           closed.push(buildingId)
         } catch (error) {
+          const reason =
+            error instanceof Error
+              ? typeof error.cause === 'string'
+                ? error.cause
+                : error.message
+              : String(error)
           failed.push(buildingId)
-          logger.error('monthly-close: building failed', {
+          errors.push({
             buildingId,
-            error: error instanceof Error ? error.message : String(error),
+            buildingName: names.get(buildingId) ?? buildingId,
+            error: reason,
           })
+          logger.error('monthly-close: building failed', { buildingId, error: reason })
         }
       }
     }),
   )
-  return { closed, failed, deferred: queue.length }
+  return { closed, failed, errors, deferred: queue.length }
 }

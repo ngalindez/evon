@@ -4,10 +4,12 @@ import { GET } from './route'
 
 const db = vi.hoisted(() => ({ findMany: vi.fn() }))
 const close = vi.hoisted(() => vi.fn())
+const alert = vi.hoisted(() => vi.fn())
 
 vi.mock('@/infra/db/client', () => ({ prisma: { building: { findMany: db.findMany } } }))
 vi.mock('@/infra/config/env', () => ({ getEnv: () => ({ CRON_SECRET: 'test-secret' }) }))
 vi.mock('@/infra/observability/logger', () => ({ logger: { info: vi.fn(), error: vi.fn() } }))
+vi.mock('@/infra/notifications/alerts', () => ({ sendOpsAlert: alert }))
 vi.mock('@/server/orchestration/billing-cycle', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/server/orchestration/billing-cycle')>()),
   runMonthlyCloseForBuilding: close,
@@ -16,7 +18,7 @@ vi.mock('@/server/orchestration/billing-cycle', async (importOriginal) => ({
 const NOW = new Date('2026-10-01T07:00:00Z')
 
 function building(id: string, status?: string, updatedAt = new Date('2026-10-01T06:00:00Z')) {
-  return { id, billingPeriods: status ? [{ status, updatedAt }] : [] }
+  return { id, name: `Consorcio ${id}`, billingPeriods: status ? [{ status, updatedAt }] : [] }
 }
 
 function get(authorization = 'Bearer test-secret') {
@@ -57,6 +59,12 @@ it('closes every other building when one keeps failing', async () => {
     failed: ['bad'],
     deferred: 0,
   })
+  expect(alert).toHaveBeenCalledWith(
+    expect.objectContaining({
+      key: 'monthly-close-2026-10-01',
+      lines: expect.arrayContaining(['Consorcio bad: private-provider-detail']),
+    }),
+  )
 })
 
 it('reports success when nothing is due and never reprocesses finished or running periods', async () => {
@@ -72,6 +80,7 @@ it('reports success when nothing is due and never reprocesses finished or runnin
   expect(close).not.toHaveBeenCalled()
   expect(response.status).toBe(200)
   expect(await response.json()).toMatchObject({ ok: true, closed: [], failed: [], deferred: 0 })
+  expect(alert).not.toHaveBeenCalled()
 })
 
 it('recovers a period whose run was killed while processing', async () => {
@@ -111,4 +120,9 @@ it('stops starting buildings near the function limit and defers the rest to the 
   expect(close).toHaveBeenCalledTimes(1)
   expect(response.status).toBe(200)
   expect(await response.json()).toMatchObject({ ok: true, closed: ['b0'], deferred: 11 })
+  expect(alert).toHaveBeenCalledWith(
+    expect.objectContaining({
+      lines: expect.arrayContaining(['11 consorcios no entraron en esta corrida.']),
+    }),
+  )
 })

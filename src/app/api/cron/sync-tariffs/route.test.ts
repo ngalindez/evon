@@ -6,6 +6,8 @@ const sync = vi.hoisted(() => vi.fn())
 vi.mock('@/server/tariffs/sync', () => ({ syncTariffs: sync }))
 vi.mock('@/infra/config/env', () => ({ getEnv: () => ({ CRON_SECRET: 'test-secret' }) }))
 vi.mock('@/infra/observability/logger', () => ({ logger: { info: vi.fn(), error: vi.fn() } }))
+const alert = vi.hoisted(() => vi.fn())
+vi.mock('@/infra/notifications/alerts', () => ({ sendOpsAlert: alert }))
 beforeEach(() => vi.resetAllMocks())
 
 it.each([undefined, 'Bearer wrong'])(
@@ -40,4 +42,7 @@ it('fails visibly when ENRE cannot be parsed, without exposing internal details'
   )
   expect(response.status).toBe(502)
   expect(JSON.stringify(await response.json())).not.toContain('internal details')
+  expect(alert).toHaveBeenCalledWith(
+    expect.objectContaining({ lines: expect.arrayContaining(['internal details']) }),
+  )
 })
