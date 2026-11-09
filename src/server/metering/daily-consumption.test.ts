@@ -6,7 +6,7 @@ import { money } from '@/lib/money'
 import { vi } from 'vitest'
 import { describe, expect, it } from 'vitest'
 
-import { type CounterSample, computeDailyConsumption } from './index'
+import { type CounterSample, computeDailyConsumption, daysWithoutSample } from './index'
 
 function sample(counterKwh: string, iso: string): CounterSample {
   return { counterKwh: money(counterKwh), readAt: new Date(iso) }
@@ -140,5 +140,17 @@ describe('computeDailyConsumption', () => {
     )
 
     expect(day.kwh.toString()).toBe('0.001')
+  })
+})
+
+describe('daysWithoutSample', () => {
+  it('lists the past Argentina days without a reading, oldest first', () => {
+    const now = new Date('2026-11-09T15:00:00Z')
+    const readAts = [
+      new Date('2026-11-06T06:00:00Z'),
+      new Date('2026-11-08T06:00:00Z'),
+      new Date('2026-11-09T06:00:00Z'),
+    ]
+    expect(daysWithoutSample(readAts, 4, now)).toEqual(['2026-11-05', '2026-11-07'])
   })
 })

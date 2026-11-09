@@ -381,3 +381,20 @@ export async function derivePeriodConsumption(
   }
   return consumptions
 }
+
+/**
+ * Argentina calendar days in the last `days` days (today excluded) without any sample. Used by
+ * the pilot check to spot breakers that keep missing the daily poll.
+ */
+export function daysWithoutSample(readAts: Date[], days: number, now: Date): string[] {
+  const sampled = new Set(readAts.map(argentinaDateKey))
+  const today = argentinaDateKey(now)
+  const missing: string[] = []
+  for (let offset = days; offset >= 1; offset--) {
+    const day = new Date(`${today}T12:00:00Z`)
+    day.setUTCDate(day.getUTCDate() - offset)
+    const key = day.toISOString().slice(0, 10)
+    if (!sampled.has(key)) missing.push(key)
+  }
+  return missing
+}

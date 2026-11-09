@@ -22,6 +22,7 @@
     "db:seed": "prisma db seed",
     "admin:create": "tsx scripts/admin.ts create",
     "admin:register-device": "tsx scripts/admin.ts register-device",
+    "pilot:check": "tsx scripts/pilot-check.ts",
     "postinstall": "prisma generate"
   },
   "prisma": {

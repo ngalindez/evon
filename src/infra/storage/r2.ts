@@ -1,4 +1,4 @@
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 
 import { getEnv } from '@/infra/config/env'
 
@@ -7,6 +7,18 @@ export interface StoredObject {
 }
 
 let client: S3Client | undefined
+
+function storageClient(config: ReturnType<typeof storageConfig>): S3Client {
+  client ??= new S3Client({
+    region: 'auto',
+    endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`,
+    credentials: {
+      accessKeyId: config.accessKeyId,
+      secretAccessKey: config.secretAccessKey,
+    },
+  })
+  return client
+}
 
 function storageConfig() {
   const env = getEnv()
@@ -29,15 +41,7 @@ export async function putObject(
   contentType: string,
 ): Promise<StoredObject> {
   const config = storageConfig()
-  client ??= new S3Client({
-    region: 'auto',
-    endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`,
-    credentials: {
-      accessKeyId: config.accessKeyId,
-      secretAccessKey: config.secretAccessKey,
-    },
-  })
-  await client.send(
+  await storageClient(config).send(
     new PutObjectCommand({
       Bucket: config.bucket,
       Key: key,
@@ -46,4 +50,10 @@ export async function putObject(
     }),
   )
   return { key }
+}
+
+/** Remove an object. Used by the pilot check to clean up its test write. */
+export async function deleteObject(key: string): Promise<void> {
+  const config = storageConfig()
+  await storageClient(config).send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }))
 }
