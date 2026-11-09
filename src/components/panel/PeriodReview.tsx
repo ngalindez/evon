@@ -208,7 +208,11 @@ export function PeriodReviewScreen({
           {calculated && <p className="evk-settle__total">{fmtMoney(Number(totals.amount))}</p>}
           <p className="evk-settle__text">
             {state === 'failed'
-              ? (period?.error ?? 'Intentá calcular nuevamente.')
+              ? `${period?.error ?? 'No se pudo calcular.'} ${
+                  partial
+                    ? 'Al volver a calcular, queda aprobado sin revisión.'
+                    : 'Al volver a calcular, Evon lee los medidores y te lo deja para revisar.'
+                }`
               : STATE_TEXT[state]}
           </p>
           {partial && (

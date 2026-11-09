@@ -124,6 +124,23 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
     const recovered = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron')
     expect(recovered).toMatchObject({ id: failed.id, status: 'pending_review', error: null })
   })
+  it('sends a failed full month retried from the panel through review, like the cron', async () => {
+    const { building } = await fixture()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-10-02T12:00:00Z'))
+    vi.mocked(readBuildingCounters).mockRejectedValueOnce(new Error('database unavailable'))
+    await expect(runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron')).rejects.toThrow()
+    vi.mocked(readBuildingCounters).mockClear()
+
+    const retried = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')
+    expect(retried).toMatchObject({ status: 'pending_review', approvedAt: null, error: null })
+    expect(readBuildingCounters).toHaveBeenCalledWith(building.id)
+    expect(putObject).toHaveBeenCalled()
+    expect(sendPeriodReadyEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ idempotencyKey: `period-ready-${retried.id}` }),
+    )
+  })
+
   it('closes past an unreadable breaker using the morning reading, and alerts the team', async () => {
     const { building, device } = await fixture()
     vi.useFakeTimers({ toFake: ['Date'] })

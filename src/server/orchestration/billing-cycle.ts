@@ -39,7 +39,7 @@ async function claimPeriod(
   year: number,
   month: number,
   window: ConsumptionWindow,
-): Promise<BillingPeriod> {
+): Promise<{ period: BillingPeriod; previousStatus: BillingPeriod['status'] }> {
   const where = {
     buildingId_periodStart_periodEnd: {
       buildingId,
@@ -72,7 +72,7 @@ async function claimPeriod(
     existing.status === 'exported' ||
     existing.status === 'pending_review'
   )
-    return existing
+    return { period: existing, previousStatus: existing.status }
   if (!canClaimPeriod(existing, new Date()))
     throw new BillingPeriodError('El período ya está siendo procesado')
   const claimed = await prisma.billingPeriod.updateMany({
@@ -80,7 +80,10 @@ async function claimPeriod(
     data: { status: 'processing', error: null },
   })
   if (claimed.count !== 1) throw new BillingPeriodError('El período ya está siendo procesado')
-  return { ...existing, status: 'processing', error: null }
+  return {
+    period: { ...existing, status: 'processing', error: null },
+    previousStatus: existing.status,
+  }
 }
 
 export async function runMonthlyCloseForBuilding(
@@ -93,15 +96,19 @@ export async function runMonthlyCloseForBuilding(
     throw new BillingPeriodError('Consorcio no encontrado')
   const now = new Date()
   const window = availableBillingWindow(year, month, now)
-  if (trigger === 'cron' && window.to.getTime() !== billingPeriodWindow(year, month).to.getTime()) {
+  const fullMonth = window.to.getTime() === billingPeriodWindow(year, month).to.getTime()
+  if (trigger === 'cron' && !fullMonth) {
     throw new BillingPeriodError('El cierre automático requiere un mes completo')
   }
   logger.info('billing-cycle: starting monthly close', { buildingId, year, month })
-  const period = await claimPeriod(buildingId, year, month, window)
+  const { period, previousStatus } = await claimPeriod(buildingId, year, month, window)
   if (period.status !== 'processing') return period
+  // Retrying a failed full month from the panel follows the automatic close: fresh counters,
+  // files, the email, and the administrator's review. Other panel calculations approve directly.
+  const review = trigger === 'cron' || (fullMonth && previousStatus === 'failed')
 
   try {
-    if (trigger === 'cron') {
+    if (review) {
       const reads = await readBuildingCounters(buildingId)
       if (reads.failed > 0 || reads.offline.length > 0) {
         const building = await prisma.building.findUnique({
@@ -120,7 +127,7 @@ export async function runMonthlyCloseForBuilding(
       }
     }
     await buildBillingLines(period.id)
-    if (trigger === 'cron') {
+    if (review) {
       const artifacts = await generatePeriodArtifacts(period.id)
       await sendPeriodReadyEmail({
         to: artifacts.adminEmail,
@@ -138,9 +145,9 @@ export async function runMonthlyCloseForBuilding(
     const completed = await prisma.billingPeriod.update({
       where: { id: period.id },
       data: {
-        status: trigger === 'admin' ? 'approved' : 'pending_review',
+        status: review ? 'pending_review' : 'approved',
         processedAt: completedAt,
-        approvedAt: trigger === 'admin' ? completedAt : null,
+        approvedAt: review ? null : completedAt,
         error: null,
       },
     })
