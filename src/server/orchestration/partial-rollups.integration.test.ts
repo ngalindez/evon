@@ -279,18 +279,29 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
     expect(emailsFor((await periodOf(bad.id)).id)).toHaveLength(1)
   })
 
-  it('approves an incomplete window with a zero line and warning detail', async () => {
+  it('bills across a missing day and warns, but zeroes a device without its closing reading', async () => {
     const { building, device } = await fixture()
-    const readAt = new Date('2026-09-07T06:00:00Z')
-    await prisma.meterSample.deleteMany({ where: { deviceId: device.id, readAt } })
+    await prisma.meterSample.deleteMany({
+      where: { deviceId: device.id, readAt: new Date('2026-09-07T06:00:00Z') },
+    })
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-09-15T12:00:00Z'))
-    const completed = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')
-    expect(completed).toMatchObject({ status: 'approved', error: null })
-    const line = await prisma.billingLine.findFirstOrThrow({ where: { periodId: completed.id } })
-    expect(line).toMatchObject({
-      detail: `Lecturas incompletas: ${device.providerDeviceId}`,
+    const gap = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')
+    expect(gap).toMatchObject({ status: 'approved', error: null })
+    const gapLine = await prisma.billingLine.findFirstOrThrow({ where: { periodId: gap.id } })
+    expect(gapLine.detail).toBe(`Días sin lectura (${device.providerDeviceId}): 07/09`)
+    expect({ kwh: gapLine.kwh.toString(), amount: gapLine.amount.toString() }).toEqual({
+      kwh: '14',
+      amount: '1400',
     })
+
+    await prisma.meterSample.deleteMany({
+      where: { deviceId: device.id, readAt: new Date('2026-09-20T06:00:00Z') },
+    })
+    vi.setSystemTime(new Date('2026-09-20T12:00:00Z'))
+    const noCutoff = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')
+    const line = await prisma.billingLine.findFirstOrThrow({ where: { periodId: noCutoff.id } })
+    expect(line.detail).toContain(`Lecturas incompletas: ${device.providerDeviceId}`)
     expect({ kwh: line.kwh.toString(), amount: line.amount.toString() }).toEqual({
       kwh: '0',
       amount: '0',

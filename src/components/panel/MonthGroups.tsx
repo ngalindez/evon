@@ -32,11 +32,7 @@ function rowNote({ state, period, unitCount }: MonthRow) {
   const partial =
     period && !isFullBillingPeriod(period) ? `Parcial: ${coverageLabel(period)}` : null
   const lines = period?.warningCount
-    ? plural(
-        period.warningCount,
-        'unidad con lecturas incompletas',
-        'unidades con lecturas incompletas',
-      )
+    ? plural(period.warningCount, 'unidad con avisos de lectura', 'unidades con avisos de lectura')
     : plural(period?.lineCount ?? 0, 'unidad', 'unidades')
   switch (state) {
     case 'failed':

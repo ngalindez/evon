@@ -287,10 +287,11 @@ export function PeriodReviewScreen({
       {warnings.length > 0 && calculated && (
         <Alert
           tone="warning"
-          title={`Lecturas incompletas: ${warnings.map((row) => row.uf).join(', ')}`}
+          title={`Revisá las lecturas: ${warnings.map((row) => row.uf).join(', ')}`}
         >
-          Sus medidores quedaron fuera del importe, así que el cargo puede estar por debajo del
-          consumo real.{' '}
+          Con "Lecturas incompletas", el medidor quedó fuera del importe y el cargo puede estar por
+          debajo del consumo real. Con "Días sin lectura", el consumo está completo pero se asignó
+          al día siguiente con lectura.{' '}
           <Link href={`/devices?buildingId=${building.id}`} className="evk-text-link">
             Ver lecturas
           </Link>

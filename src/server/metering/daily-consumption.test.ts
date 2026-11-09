@@ -60,16 +60,58 @@ describe('computeDailyConsumption', () => {
     ])
   })
 
-  it('rejects a period with a missing daily sample', () => {
+  it('bills across a missing daily sample, booking it on the next day with a reading', () => {
+    const days = computeDailyConsumption(
+      [
+        sample('10', '2026-07-01T06:00:00Z'),
+        sample('15', '2026-07-03T06:00:00Z'),
+        sample('16', '2026-07-04T06:00:00Z'),
+      ],
+      { from: new Date('2026-07-01T03:00:00Z'), to: new Date('2026-07-04T03:00:00Z') },
+    )
+    expect(
+      days.map((day) => ({
+        date: day.date,
+        kwh: day.kwh.toString(),
+        counterStart: day.counterStart.toString(),
+        counterEnd: day.counterEnd.toString(),
+        sampled: day.sampled,
+      })),
+    ).toEqual([
+      { date: '2026-07-01', kwh: '5', counterStart: '10', counterEnd: '15', sampled: true },
+      { date: '2026-07-02', kwh: '0', counterStart: '15', counterEnd: '15', sampled: false },
+      { date: '2026-07-03', kwh: '1', counterStart: '15', counterEnd: '16', sampled: true },
+    ])
+  })
+
+  it('starts a device installed mid-period at its first reading', () => {
+    const days = computeDailyConsumption(
+      [sample('0', '2026-07-02T15:00:00Z'), sample('4', '2026-07-04T06:00:00Z')],
+      { from: new Date('2026-07-01T03:00:00Z'), to: new Date('2026-07-04T03:00:00Z') },
+    )
+    expect(days.map((day) => [day.date, day.kwh.toString(), day.sampled])).toEqual([
+      ['2026-07-01', '0', false],
+      ['2026-07-02', '4', true],
+      ['2026-07-03', '0', false],
+    ])
+  })
+
+  it('rejects a period whose only reading is the closing one', () => {
+    expect(() =>
+      computeDailyConsumption([sample('10', '2026-07-03T06:00:00Z')], {
+        from: new Date('2026-07-01T03:00:00Z'),
+        to: new Date('2026-07-03T03:00:00Z'),
+      }),
+    ).toThrow('No hay lecturas dentro del período')
+  })
+
+  it('still rejects a counter that goes backwards across a gap', () => {
     expect(() =>
       computeDailyConsumption(
-        [sample('10', '2026-07-01T06:00:00Z'), sample('15', '2026-07-03T06:00:00Z')],
-        {
-          from: new Date('2026-07-01T03:00:00Z'),
-          to: new Date('2026-07-03T03:00:00Z'),
-        },
+        [sample('10', '2026-07-01T06:00:00Z'), sample('9', '2026-07-03T06:00:00Z')],
+        { from: new Date('2026-07-01T03:00:00Z'), to: new Date('2026-07-03T03:00:00Z') },
       ),
-    ).toThrow('Faltan lecturas diarias para: 2026-07-02')
+    ).toThrow('El contador retrocedió el 2026-07-01')
   })
 
   it('rejects a counter reset because the lost consumption cannot be billed safely', () => {

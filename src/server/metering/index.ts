@@ -148,6 +148,8 @@ export type DailyConsumption = {
   kwh: Prisma.Decimal
   counterStart: Prisma.Decimal
   counterEnd: Prisma.Decimal
+  /** False when the device has no stored sample on this day (offline breaker, failed poll). */
+  sampled: boolean
 }
 
 function dateKeysInWindow(window: ConsumptionWindow): string[] {
@@ -163,29 +165,39 @@ function dateKeysInWindow(window: ConsumptionWindow): string[] {
   return keys
 }
 
+/**
+ * Daily consumption of one device inside a billing window.
+ *
+ * Plain English: the breaker reports a lifetime counter, so the window's total is simply the
+ * closing reading minus the first reading. Each difference between two consecutive readings is
+ * booked on the day of the earlier reading. A day without any reading (the breaker was offline or
+ * the poll failed) is kept at 0 kWh and marked `sampled: false`: its consumption is not lost, it
+ * shows up in the next reading. The same applies to a device installed mid-month, which starts at
+ * its first reading. Two readings are mandatory: the closing-day one and at least one before it.
+ */
 export function computeDailyConsumption(
   samples: CounterSample[],
   window: ConsumptionWindow,
 ): DailyConsumption[] {
   const expectedDates = dateKeysInWindow(window)
   const expected = new Set(expectedDates)
-  const days = new Map<string, DailyConsumption>()
   const cutoffDate = argentinaDateKey(window.to)
   const cutoffIndex = samples.findIndex((sample) => argentinaDateKey(sample.readAt) === cutoffDate)
   if (cutoffIndex < 0)
     throw new MissingMeterReadingsError(`Falta la lectura de cierre del ${cutoffDate}`)
-  const sampledDates = new Set(
-    samples.slice(0, cutoffIndex + 1).map((sample) => argentinaDateKey(sample.readAt)),
-  )
-  const missingDates = expectedDates.filter((date) => !sampledDates.has(date))
-  if (missingDates.length)
-    throw new MissingMeterReadingsError(`Faltan lecturas diarias para: ${missingDates.join(', ')}`)
+  const readings = samples
+    .slice(0, cutoffIndex + 1)
+    .filter(
+      (sample, index) => index === cutoffIndex || expected.has(argentinaDateKey(sample.readAt)),
+    )
+  if (readings.length < 2) throw new MissingMeterReadingsError('No hay lecturas dentro del período')
+  const sampledDates = new Set(readings.map((sample) => argentinaDateKey(sample.readAt)))
 
-  for (let i = 1; i <= cutoffIndex; i++) {
-    const previous = samples[i - 1]
-    const current = samples[i]
+  const days = new Map<string, DailyConsumption>()
+  for (let i = 1; i < readings.length; i++) {
+    const previous = readings[i - 1]
+    const current = readings[i]
     const date = argentinaDateKey(previous.readAt)
-    if (!expected.has(date)) continue
     if (current.counterKwh.lessThan(previous.counterKwh)) {
       throw new BillingPeriodError(`El contador retrocedió el ${date}`)
     }
@@ -200,17 +212,25 @@ export function computeDailyConsumption(
         kwh: delta,
         counterStart: previous.counterKwh,
         counterEnd: current.counterKwh,
+        sampled: true,
       })
     }
   }
 
-  const missing = expectedDates.filter((date) => !days.has(date))
-  if (missing.length > 0) {
-    throw new MissingMeterReadingsError(`Faltan lecturas diarias para: ${missing.join(', ')}`)
-  }
+  let counter = readings[0].counterKwh
   return expectedDates.map((date) => {
-    const day = days.get(date) as DailyConsumption
-    return { ...day, kwh: roundKwh(day.kwh) }
+    const day = days.get(date)
+    if (day) {
+      counter = day.counterEnd
+      return { ...day, kwh: roundKwh(day.kwh) }
+    }
+    return {
+      date,
+      kwh: roundKwh(ZERO),
+      counterStart: counter,
+      counterEnd: counter,
+      sampled: sampledDates.has(date),
+    }
   })
 }
 
@@ -255,6 +275,8 @@ export async function getUsageSeries(
 
 export type PeriodDeviceConsumption = {
   deviceId: string
+  /** Billing days without a stored reading, in YYYY-MM-DD form. */
+  missingDates: string[]
   kwh: Prisma.Decimal
   counterStart: Prisma.Decimal
   counterEnd: Prisma.Decimal
@@ -301,6 +323,7 @@ export async function derivePeriodConsumption(
       }
       consumptions.push({
         deviceId: device.id,
+        missingDates: dailyBreakdown.filter((day) => !day.sampled).map((day) => day.date),
         kwh: roundKwh(dailyBreakdown.reduce((total, day) => total.plus(day.kwh), ZERO)),
         counterStart: first.counterStart,
         counterEnd: last.counterEnd,
