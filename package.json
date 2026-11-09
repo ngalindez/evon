@@ -20,6 +20,8 @@
     "prisma:studio": "prisma studio",
     "db:push": "prisma db push",
     "db:seed": "prisma db seed",
+    "admin:create": "tsx scripts/admin.ts create",
+    "admin:register-device": "tsx scripts/admin.ts register-device",
     "postinstall": "prisma generate"
   },
   "prisma": {
