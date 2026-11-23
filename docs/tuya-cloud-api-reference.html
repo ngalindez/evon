@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Evon — Referencia de la API Cloud de Tuya</title>
+    <style>
+      :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, sans-serif; line-height: 1.5; }
+      body { max-width: 960px; margin: 3rem auto; padding: 0 1rem 4rem; color: #1d2939; background: #f8fafc; }
+      main { background: #fff; border: 1px solid #d0d5dd; border-radius: 12px; padding: clamp(1.25rem, 4vw, 3rem); }
+      h1, h2 { color: #101828; line-height: 1.2; }
+      h2 { margin-top: 2.75rem; border-bottom: 1px solid #eaecf0; padding-bottom: .45rem; }
+      h3 { margin-bottom: .25rem; }
+      a { color: #175cd3; }
+      code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      code { background: #f2f4f7; padding: .1rem .3rem; border-radius: .2rem; }
+      pre { overflow-x: auto; background: #101828; color: #f8fafc; padding: 1rem; border-radius: .5rem; }
+      table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+      th, td { text-align: left; vertical-align: top; border: 1px solid #d0d5dd; padding: .6rem; }
+      th { background: #f2f4f7; }
+      .notice { border-left: 4px solid #f79009; background: #fffaeb; padding: .8rem 1rem; }
+      .tag { color: #fff; background: #175cd3; border-radius: 99px; font-size: .75rem; font-weight: 700; padding: .15rem .4rem; }
+      .get { background: #067647; }
+      @media (prefers-color-scheme: dark) {
+        body { color: #eaecf0; background: #101828; }
+        main { background: #182230; border-color: #344054; }
+        h1, h2 { color: #fff; } h2 { border-color: #344054; }
+        a { color: #84adff; } code, th { background: #344054; }
+        th, td { border-color: #475467; } .notice { background: #4e3b13; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Referencia de la API Cloud de Tuya</h1>
+      <p>Integración de solo lectura de Evon con disyuntores inteligentes. Verificada contra la documentación pública de Tuya y el proyecto <code>Evon-west</code> el 09-09-2026.</p>
+
+      <h2>Alcance</h2>
+      <p>Evon se autentica, lee la especificación de un dispositivo y lee su contador de energía acumulada. No controla disyuntores, no modifica dispositivos de Tuya ni usa la API de energía agregada de Tuya para facturar.</p>
+      <pre>Conexión cloud → token de acceso → especificación (escala) → estado (contador)
+                                                   ↓
+                               total_forward_energy ÷ 10^scale = kWh</pre>
+
+      <h2>URL base</h2>
+      <p>Se elige el centro de datos donde viven el proyecto Cloud de Tuya y los dispositivos.</p>
+      <table>
+        <thead><tr><th>Región</th><th>URL base</th></tr></thead>
+        <tbody>
+          <tr><td>China</td><td><code>https://openapi.tuyacn.com</code></td></tr>
+          <tr><td>América occidental</td><td><code>https://openapi.tuyaus.com</code></td></tr>
+          <tr><td>América oriental</td><td><code>https://openapi-ueaz.tuyaus.com</code></td></tr>
+          <tr><td>Europa central</td><td><code>https://openapi.tuyaeu.com</code></td></tr>
+          <tr><td>Europa occidental</td><td><code>https://openapi-weaz.tuyaeu.com</code></td></tr>
+          <tr><td>India</td><td><code>https://openapi.tuyain.com</code></td></tr>
+          <tr><td>Singapore</td><td><code>https://openapi-sg.iotbing.com</code></td></tr>
+        </tbody>
+      </table>
+      <p>Fuente: <a href="https://developer.tuya.com/en/docs/iot/api-request?id=Ka4a8uuo1j4t4">estructura de requests de Tuya</a>.</p>
+
+      <h2>Autenticación y firma</h2>
+      <p>Todos los requests usan <code>client_id</code> (Access ID), una firma HMAC-SHA256, la marca de tiempo en milisegundos <code>t</code> y <code>sign_method: HMAC-SHA256</code>. Todo request salvo el de token también envía <code>access_token</code>.</p>
+      <pre>contentHash  = SHA256(requestBody o "") como hexadecimal en minúscula
+stringToSign = METHOD + "\n" + contentHash + "\n" + signedHeaders + "\n" + pathAndQuery
+signInput    = clientId + accessToken + timestampMs + stringToSign
+sign         = HMAC-SHA256(secret, signInput) como hexadecimal en mayúscula</pre>
+      <p><code>signedHeaders</code> es vacío cuando no se firman headers personalizados, pero se conserva su salto de línea. Usamos el path con el query string exacto, sin reordenarlo ni codificarlo después de firmarlo.</p>
+      <table>
+        <thead><tr><th>Header</th><th>Obligatorio</th><th>Notas</th></tr></thead>
+        <tbody>
+          <tr><td><code>client_id</code></td><td>Sí</td><td>Access ID del proyecto Cloud.</td></tr>
+          <tr><td><code>sign</code></td><td>Sí</td><td>Digest HMAC-SHA256 en mayúscula.</td></tr>
+          <tr><td><code>sign_method</code></td><td>Sí</td><td><code>HMAC-SHA256</code>.</td></tr>
+          <tr><td><code>t</code></td><td>Sí</td><td>Marca de tiempo Unix de 13 dígitos, en milisegundos.</td></tr>
+          <tr><td><code>access_token</code></td><td>Salvo token</td><td>Token de corta duración devuelto por Tuya.</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Endpoints</h2>
+
+      <h3><span class="tag get">GET</span> <code>/v1.0/token?grant_type=1</code></h3>
+      <p>Obtiene un token del proyecto. Lo firmamos con <code>accessToken</code> vacío y no enviamos el header <code>access_token</code>.</p>
+      <pre>{ "success": true, "result": { "access_token": "…", "expire_time": 7200 } }</pre>
+
+      <h3><span class="tag get">GET</span> <code>/v1.0/devices/{device_id}/specifications</code></h3>
+      <p>Obtiene el esquema de estados del dispositivo. La entrada <code>status</code> para <code>total_forward_energy</code> trae un string JSON en <code>values</code>; usamos su <code>scale</code> al interpretar el valor de estado.</p>
+      <pre>{
+  "success": true,
+  "result": {
+    "category": "dlq",
+    "status": [{
+      "code": "total_forward_energy",
+      "type": "Integer",
+      "values": "{\"unit\":\"kW·h\",\"scale\":2,\"min\":0,\"max\":99999999}"
+    }]
+  }
+}</pre>
+      <p>Entrada oficial: <a href="https://developer.tuya.com/en/docs/archived-documents/ec2742e929?id=Ka7kk42y9ohml">atributos de especificación del dispositivo</a>. Tuya marca esta página v1 como archivada; validamos el endpoint en API Explorer para cada proyecto Cloud.</p>
+
+      <h3><span class="tag get">GET</span> <code>/v1.0/devices/{device_id}/status</code></h3>
+      <p>Obtiene los valores actuales de los datapoints. Usamos <code>total_forward_energy</code>, exigimos un valor numérico y aplicamos la escala de la respuesta de especificación.</p>
+      <pre>{
+  "success": true,
+  "result": [{ "code": "total_forward_energy", "value": 1234 }]
+}</pre>
+      <p>Con <code>scale: 2</code>, esto significa <code>12.34 kWh</code>. El conjunto de estados estándar de la categoría de disyuntores documenta este datapoint como energía activa total hacia adelante.</p>
+
+      <h3><span class="tag get">NEW</span> <span class="tag get">GET</span> <code>/v1.0/devices/{device_id}/all-statistic-type</code></h3>
+      <p>Sondeo de compatibilidad al integrar un producto. Para este disyuntor, <code>total_forward_energy</code> admite <code>minux</code>, que calcula el incremento de un contador acumulado. Es una capacidad por producto y datapoint; no se supone para otros dispositivos.</p>
+      <pre>GET /v1.0/devices/{device_id}/all-statistic-type?code=total_forward_energy
+
+{
+  "success": true,
+  "result": [{ "code": "total_forward_energy", "stat_type": "minux" }]
+}</pre>
+
+      <h3><span class="tag get">GET</span> <code>/v1.0/devices/{device_id}/statistics/days</code></h3>
+      <p>Devuelve el consumo diario del contador acumulado. <code>code</code>, <code>start_day</code> y <code>end_day</code> son obligatorios (<code>yyyyMMdd</code>); para este producto se envía <code>stat_type=minux</code>. Los valores de <code>result.days</code> son strings en kWh.</p>
+      <pre>GET /v1.0/devices/{device_id}/statistics/days?code=total_forward_energy&amp;end_day=20260907&amp;start_day=20260901&amp;stat_type=minux
+
+{
+  "success": true,
+  "result": {
+    "days": {
+      "20260901": "0.00",
+      "20260902": "0.00",
+      "20260903": "0.00",
+      "20260904": "0.00",
+      "20260905": "0.00",
+      "20260906": "0.00",
+      "20260907": "0.00"
+    }
+  }
+}</pre>
+      <p>Requiere suscribir <strong>Beta APIs</strong> (<code>abilityId=1370222219921203281</code>) y autorizar el proyecto Cloud. Sin ese paquete, Tuya responde <code>28841101: No permissions. This API is not subscribed.</code></p>
+      <p class="notice">Una respuesta exitosa con cero no demuestra consumo nulo. Al habilitar el paquete para <code>Evon-west</code>, Tuya devolvió <code>0.00</code> para los días anteriores, <code>statistics/total = 0</code> y ningún log de reporte, mientras el estado conservaba un contador de <code>0.17 kWh</code>. La estadística no se considera utilizable hasta validarla con reportes nuevos de un dispositivo online.</p>
+
+      <h3><span class="tag get">GET</span> <code>/v1.0/devices/{device_id}/statistics/months</code></h3>
+      <p>Agregado histórico mensual opcional: <code>code</code>, <code>start_month</code> y <code>end_month</code> son obligatorios (<code>yyyyMM</code>). Ambos meses deben pertenecer al mismo año. Devuelve <code>result.months</code>, un mapa de mes a string.</p>
+
+      <h3><span class="tag get">GET</span> <code>/v1.0/iot-03/energy/electricity/device/nodes/statistics-sum</code></h3>
+      <p>Consumo total opcional para uno o más IDs de dispositivo. Los query parameters obligatorios son <code>device_ids</code> (separados por coma), <code>energy_action=consume</code>, <code>statistics_type</code>, <code>start_time</code>, <code>end_time</code> y <code>contain_childs</code>. El <code>result</code> devuelto está en kWh.</p>
+      <ul>
+        <li><code>month</code>: <code>yyyyMM</code>, hasta 12 meses, solo los últimos 12 meses.</li>
+        <li><code>day</code>: <code>yyyyMMdd</code>, hasta 7 días, solo los últimos 90 días.</li>
+        <li><code>hour</code>: <code>yyyyMMddHH</code>, hasta 24 horas, solo los últimos 7 días.</li>
+      </ul>
+
+      <h2>Regla de facturación</h2>
+      <p>Guardamos contadores acumulados puntuales y derivamos el consumo como su diferencia. Los endpoints estadísticos de Tuya sirven para diagnóstico y controles de backfill, pero no son la fuente de verdad para el cálculo de períodos de Evon.</p>
+      <pre>counterKwh = Decimal(status.value) / 10 ^ Decimal(specification.scale)
+periodKwh  = endCounterKwh - startCounterKwh</pre>
+      <p>Rechazamos un datapoint ausente, un valor no numérico, una escala inválida o un contador decreciente. No suponemos silenciosamente <code>scale = 2</code>; depende del producto, aunque el conjunto estándar de disyuntores de Tuya lo usa.</p>
+
+      <h2>Documentos fuente</h2>
+      <ul>
+        <li><a href="https://developer.tuya.com/en/docs/iot/api-reference?id=Kbd2pu2ompov0">Referencia de la API</a> — catálogo de documentación, actualizado el 30-04-2026.</li>
+        <li><a href="https://developer.tuya.com/en/docs/iot/api-request?id=Ka4a8uuo1j4t4">Estructura de requests</a> — endpoints y headers comunes, actualizado el 10-06-2025.</li>
+        <li><a href="https://www.tuya.com/vas/commodity/INTERNAL_TEST_V2">Beta APIs</a> — paquete requerido para autorizar Device Statistics en el proyecto Cloud.</li>
+        <li><a href="https://developer.tuya.com/en/docs/cloud/device-data-statistic?id=Ka7g7nvnad1rm">Estadísticas de datos del dispositivo</a> — tipos de estadística y paths diarios/mensuales.</li>
+        <li><a href="https://developer.tuya.com/en/docs/cloud/a1a5f34cf5?id=Kb984gfjmbbc4">Consumo total de energía de dispositivos</a> — límites de agregación y respuesta en kWh.</li>
+        <li><a href="https://developer.tuya.com/en/docs/iot/s?id=Kb0kikd1lya17">Conjunto de estados estándar</a> — <code>total_forward_energy</code> para disyuntores.</li>
+        <li><a href="https://developer.tuya.com/en/docs/iot/api-debugging?id=Ka6yniaizeiiu">API Explorer</a> — para validar permisos del proyecto y el esquema del dispositivo en vivo.</li>
+      </ul>
+    </main>
+  </body>
+</html>
