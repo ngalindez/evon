@@ -63,6 +63,19 @@ in the panel, first insert its Tuya device ID into `meter_device_registrations`.
 | `pnpm db:push` | Push the schema without a migration |
 | `pnpm db:seed` | Replace business data with demo data |
 
+## Demo video
+
+`video/` is the Remotion source of the silent expo loop in `docs/` (landscape and vertical). It is
+its own pnpm workspace, so the app's install and build never touch it.
+
+```bash
+cd video && pnpm install
+pnpm studio            # live preview
+pnpm render            # docs/evon-demo.mp4 (1920×1080)
+pnpm render:vertical   # docs/evon-demo-vertical.mp4 (1080×1920)
+pnpm check:qr          # verifies the end-card QR decodes to the contact mailto
+```
+
 ## Daily crons
 
 `vercel.json` schedules three routes, all requiring `Authorization: Bearer $CRON_SECRET`:

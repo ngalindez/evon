@@ -1,0 +1,3 @@
+# Own workspace root: keeps the video's dependencies out of the app's install and lockfile.
+allowBuilds:
+  esbuild: true

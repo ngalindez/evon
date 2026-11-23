@@ -107,6 +107,8 @@ evon/
 |  |- infra/                        # support
 |  |  |- auth/  config/  db/  notifications/  storage/  observability/
 |  |- lib/                          # shared types, Money/Decimal, billing-period helpers, utils
+|- docs/                            # ADRs, handoff docs, expo demo videos (MP4)
+|- video/                           # Remotion source of the demo videos; own pnpm workspace
 |- vercel.json                      # build command + the three daily Cron Jobs
 |- .env.example
 |- docker-compose.yml               # local Postgres for development
