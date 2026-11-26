@@ -7,7 +7,10 @@ import { expect, it, vi } from 'vitest'
 import { GET } from './route'
 
 const findUnique = vi.hoisted(() => vi.fn())
-vi.mock('@/infra/db/client', () => ({ prisma: { billingLine: { findUnique } } }))
+const createEvent = vi.hoisted(() => vi.fn())
+vi.mock('@/infra/db/client', () => ({
+  prisma: { billingLine: { findUnique }, billingPeriodEvent: { create: createEvent } },
+}))
 const id = 'cmuq4mt8y00p97mccec6d3j34'
 const unitId = 'cmuq4mt8g00lb7mcccvj4rdx5'
 const context = { params: Promise.resolve({ id, unitId }) }
@@ -26,6 +29,7 @@ it('only downloads the requested unit in an approved period', async () => {
   )
   findUnique.mockResolvedValueOnce({ period: { status: 'pending_review' } })
   expect((await GET(new Request('http://localhost'), context)).status).toBe(409)
+  expect(createEvent).not.toHaveBeenCalled()
   findUnique.mockResolvedValueOnce({
     unit: { label: '1 A' },
     kwh: money('1.234'),
@@ -40,4 +44,7 @@ it('only downloads the requested unit in an approved period', async () => {
   const response = await GET(new Request('http://localhost'), context)
   expect(response.headers.get('Content-Type')).toBe('application/pdf')
   expect((await response.text()).startsWith('%PDF')).toBe(true)
+  expect(createEvent).toHaveBeenCalledWith({
+    data: { periodId: id, unitId, kind: 'pdf_downloaded' },
+  })
 })

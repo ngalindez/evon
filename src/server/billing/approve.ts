@@ -39,6 +39,7 @@ export async function approvePeriod(input: ApproveInput): Promise<ApproveResult>
       where: { id: period.id, status: period.status },
       data: { status: 'approved', approvedAt: new Date() },
     })
+    await tx.billingPeriodEvent.create({ data: { periodId: period.id, kind: 'approved' } })
     return { period: updated, previousStatus: period.status }
   })
 }

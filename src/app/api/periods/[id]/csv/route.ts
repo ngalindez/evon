@@ -20,6 +20,7 @@ export async function GET(
   if (!period) return NextResponse.json({ error: 'not found' }, { status: 404 })
   try {
     const csv = await buildCsvForPeriod(id, admin.id)
+    await prisma.billingPeriodEvent.create({ data: { periodId: id, kind: 'csv_downloaded' } })
     return new NextResponse(csv.body, {
       status: 200,
       headers: {

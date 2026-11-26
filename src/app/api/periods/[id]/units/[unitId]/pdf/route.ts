@@ -39,6 +39,9 @@ export async function GET(
     kwh: line.kwh.toString(),
     amount: line.amount.toFixed(2),
   })
+  await prisma.billingPeriodEvent.create({
+    data: { periodId, unitId, kind: 'pdf_downloaded' },
+  })
   return new NextResponse(Buffer.from(pdf), {
     headers: {
       'Content-Type': 'application/pdf',

@@ -203,6 +203,18 @@ describe.runIf(enabled)('administrator isolation against PostgreSQL', () => {
       (await pdf(request, { params: Promise.resolve({ id: a.period.id, unitId: a.unit.id }) }))
         .status,
     ).toBe(200)
+    await unapprovePeriod({ buildingId: a.building.id, periodId: a.period.id })
+    const events = await prisma.billingPeriodEvent.findMany({
+      where: { period: { building: { buildingAdminId: { in: [a.admin.id, b.admin.id] } } } },
+      orderBy: { createdAt: 'asc' },
+      select: { periodId: true, kind: true, unitId: true },
+    })
+    expect(events).toEqual([
+      { periodId: a.period.id, kind: 'csv_downloaded', unitId: null },
+      { periodId: a.period.id, kind: 'approved', unitId: null },
+      { periodId: a.period.id, kind: 'pdf_downloaded', unitId: a.unit.id },
+      { periodId: a.period.id, kind: 'unapproved', unitId: null },
+    ])
   })
 
   it('keeps scheduled sampling independent of a browser session', async () => {
