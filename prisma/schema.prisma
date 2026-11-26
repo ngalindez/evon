@@ -155,6 +155,7 @@ model BillingPeriod {
 
   billingLines BillingLine[]
   outputFiles  OutputFile[]
+  events       BillingPeriodEvent[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -217,6 +218,27 @@ model BillingLine {
 // ---------------------------------------------------------------------------
 
 // A generated artifact (CSV or per-unit PDF) stored in R2 for a period.
+enum PeriodEventKind {
+  approved
+  unapproved
+  csv_downloaded
+  pdf_downloaded
+}
+
+model BillingPeriodEvent {
+  id       String          @id @default(cuid())
+  periodId String          @map("period_id")
+  period   BillingPeriod   @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  kind     PeriodEventKind
+  // Set only for pdf_downloaded; no FK so the row survives a deleted unit.
+  unitId   String?         @map("unit_id")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([periodId])
+  @@map("billing_period_events")
+}
+
 model OutputFile {
   id       String        @id @default(cuid())
   periodId String        @map("period_id")

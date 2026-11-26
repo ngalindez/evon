@@ -51,6 +51,7 @@ export async function unapprovePeriod(input: UnapproveInput): Promise<UnapproveR
       where: { id: period.id, status: previousStatus },
       data: { status: 'pending_review', approvedAt: null },
     })
+    await tx.billingPeriodEvent.create({ data: { periodId: period.id, kind: 'unapproved' } })
 
     return { period: updated, previousStatus }
   })
