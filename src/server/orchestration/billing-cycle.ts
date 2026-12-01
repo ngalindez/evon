@@ -8,12 +8,13 @@ import {
   BillingPeriodError,
   argentinaClock,
   availableBillingWindow,
+  billingCoverage,
   billingPeriodWindow,
 } from '@/lib/billing-period'
 import type { ConsumptionWindow } from '@/lib/types'
 import { buildBillingLines } from '@/server/billing'
 import { readBuildingCounters } from '@/server/metering'
-import { generatePeriodArtifacts } from '@/server/output'
+import { buildCsvForPeriod } from '@/server/output/period-csv'
 
 export function previousBillingMonth(now: Date): { year: number; month: number } {
   const local = argentinaClock(now)
@@ -103,16 +104,20 @@ export async function runMonthlyCloseForBuilding(
     if (trigger === 'cron') await readBuildingCounters(buildingId)
     await buildBillingLines(period.id)
     if (trigger === 'cron') {
-      const artifacts = await generatePeriodArtifacts(period.id)
+      const building = await prisma.building.findUniqueOrThrow({
+        where: { id: buildingId },
+        select: { name: true, buildingAdminId: true, buildingAdmin: { select: { email: true } } },
+      })
+      const csv = await buildCsvForPeriod(period.id, building.buildingAdminId)
       await sendPeriodReadyEmail({
-        to: artifacts.adminEmail,
-        buildingName: artifacts.buildingName,
-        periodLabel: artifacts.periodLabel,
+        to: building.buildingAdmin.email,
+        buildingName: building.name,
+        periodLabel: billingCoverage(period),
         approved: false,
         idempotencyKey: `period-ready-${period.id}`,
         csv: {
-          filename: artifacts.csv.filename,
-          content: artifacts.csv.body,
+          filename: csv.filename,
+          content: csv.body,
         },
       })
     }

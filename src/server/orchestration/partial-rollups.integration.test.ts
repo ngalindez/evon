@@ -149,7 +149,7 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
     vi.setSystemTime(new Date('2026-10-02T12:00:00Z'))
     const monthly = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron')
     expect(readBuildingCounters).toHaveBeenCalledWith(building.id)
-    expect(putObject).toHaveBeenCalled()
+    expect(putObject).not.toHaveBeenCalled()
     expect(sendPeriodReadyEmail).toHaveBeenCalledTimes(1)
     expect(monthly).toMatchObject({
       status: 'pending_review',
