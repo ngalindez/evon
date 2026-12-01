@@ -8,9 +8,9 @@ import {
   BillingPeriodError,
   argentinaClock,
   availableBillingWindow,
-  billingCoverage,
   billingPeriodWindow,
 } from '@/lib/billing-period'
+import { monthLabel } from '@/lib/panel'
 import type { ConsumptionWindow } from '@/lib/types'
 import { buildBillingLines } from '@/server/billing'
 import { readBuildingCounters } from '@/server/metering'
@@ -112,8 +112,7 @@ export async function runMonthlyCloseForBuilding(
       await sendPeriodReadyEmail({
         to: building.buildingAdmin.email,
         buildingName: building.name,
-        periodLabel: billingCoverage(period),
-        approved: false,
+        periodLabel: monthLabel(period.year, period.month),
         idempotencyKey: `period-ready-${period.id}`,
         csv: {
           filename: csv.filename,
