@@ -8,7 +8,7 @@
 
 - **Lectura desde Tuya:** el conector autentica contra el cloud, obtiene la escala del dispositivo y lee el contador acumulado `total_forward_energy`. La lectura contra el proyecto `Evon-west` se verificó el 9 de septiembre de 2026.
 - **Tarifas:** un cron diario importa de ENRE el cargo variable por kWh desde octubre de 2026, para G1, G2 y G3 de EDENOR y EDESUR.
-- **Cálculo auditable:** se guardan muestras y respuestas crudas; el sistema deriva consumo diario y mensual. Un dispositivo con días faltantes queda fuera del cargo y la línea lo informa; un contador que retrocede hace fallar el cierre.
+- **Cálculo auditable:** se guardan muestras y respuestas crudas; el sistema deriva consumo diario y mensual. Una lectura diaria faltante agrupa días y se cobra igual; un dispositivo sin lectura inicial o de cierre, o con un contador que retrocede, queda fuera del cargo y el panel lo marca como consumo sin cobrar.
 - **Facturación:** aplica la tarifa EDENOR G1 del mes a todos los edificios, agrupa por unidad y conserva el detalle de cálculo. El importe final se redondea a dos decimales.
 - **Cierre mensual:** el cron cierra todos los edificios pendientes, hasta cinco a la vez, y deja cada período en revisión. Ante una falla, el edificio queda marcado para reintento sin frenar a los demás.
 - **Entregables:** genera CSV genérico y PDF por unidad, los registra en R2 y envía el CSV por email mediante Resend.
