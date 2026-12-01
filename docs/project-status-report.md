@@ -29,7 +29,7 @@ La lógica se validó con **117 pruebas en 32 archivos**: 104 corren sin base de
 ## Decisiones abiertas
 
 - **Tarifa por edificio:** hoy un edificio de EDESUR también se factura con EDENOR G1.
-- **Lecturas incompletas:** una unidad sin muestras completas puede quedar en $0, con el aviso en su línea.
+- **Lecturas incompletas:** una lectura diaria faltante agrupa los días vecinos en un intervalo y se cobra con la diferencia del contador. Sin la lectura inicial o de cierre, o con un contador que retrocede, solo ese dispositivo queda sin cobrar, con el aviso en su línea.
 - **Estado `exported`:** ningún código lo asigna; hay que definir qué lo activa o eliminarlo.
 - **Formato del CSV:** columnas actuales `unidad, monto, kwh, fecha_inicio, fecha_fin`; falta confirmarlas con el piloto.
 

@@ -279,7 +279,7 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
     expect(emailsFor((await periodOf(bad.id)).id)).toHaveLength(1)
   })
 
-  it('approves an incomplete window with a zero line and warning detail', async () => {
+  it('bills the days around a missing reading as one flagged interval', async () => {
     const { building, device } = await fixture()
     const readAt = new Date('2026-09-07T06:00:00Z')
     await prisma.meterSample.deleteMany({ where: { deviceId: device.id, readAt } })
@@ -289,11 +289,11 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
     expect(completed).toMatchObject({ status: 'approved', error: null })
     const line = await prisma.billingLine.findFirstOrThrow({ where: { periodId: completed.id } })
     expect(line).toMatchObject({
-      detail: `Lecturas incompletas: ${device.providerDeviceId}`,
+      detail: `${device.providerDeviceId}: consumo agrupado del 2026-09-06 al 2026-09-07 por lecturas faltantes`,
     })
     expect({ kwh: line.kwh.toString(), amount: line.amount.toString() }).toEqual({
-      kwh: '0',
-      amount: '0',
+      kwh: '14',
+      amount: '1400',
     })
   })
 })
