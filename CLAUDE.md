@@ -189,10 +189,15 @@ Key relations and notes:
 
 Consumption edge cases:
 
-- A device with a missing daily sample is left out of the charge. The unit's line stays, possibly
-  at $0, and `billing_lines.detail` lists the device under "Lecturas incompletas".
-- A decreasing counter fails the close (`El contador retrocedió`). Only the usage graph treats a
-  drop as a device reset.
+- A missing daily sample inside the period groups the days around it into one interval, billed
+  from the counter delta between the surrounding samples. `billing_lines.detail` flags the
+  interval ("consumo agrupado del X al Y").
+- A device missing the period's first-day or closing sample, or whose counter decreases
+  (`El contador retrocedió`), is left out of the charge on its own. The unit's line stays, possibly
+  at $0, and `billing_lines.detail` names the device and the reason ("sin cobrar"). The rest of the
+  building still closes. Only the usage graph treats a drop as a device reset.
+- The Tuya status endpoint returns the last value the device reported, so a reading taken while
+  the device is offline repeats the previous counter and is not detected as missing.
 
 On-demand calculation: the review page can calculate a month through yesterday, including a partial
 month. It uses the stored samples and goes straight to `approved`, without a new counter read, R2

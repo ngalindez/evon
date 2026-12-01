@@ -60,16 +60,37 @@ describe('computeDailyConsumption', () => {
     ])
   })
 
-  it('rejects a period with a missing daily sample', () => {
+  it('groups the days around a missing daily sample into one interval', () => {
+    const days = computeDailyConsumption(
+      [
+        sample('10', '2026-07-01T06:00:00Z'),
+        sample('15', '2026-07-03T06:00:00Z'),
+        sample('16', '2026-07-04T06:00:00Z'),
+      ],
+      {
+        from: new Date('2026-07-01T03:00:00Z'),
+        to: new Date('2026-07-04T03:00:00Z'),
+      },
+    )
+
+    expect(
+      days.map(({ date, throughDate, kwh }) => ({ date, throughDate, kwh: kwh.toString() })),
+    ).toEqual([
+      { date: '2026-07-01', throughDate: '2026-07-02', kwh: '5' },
+      { date: '2026-07-03', throughDate: undefined, kwh: '1' },
+    ])
+  })
+
+  it('requires the reading of the first day of the period', () => {
     expect(() =>
       computeDailyConsumption(
-        [sample('10', '2026-07-01T06:00:00Z'), sample('15', '2026-07-03T06:00:00Z')],
+        [sample('10', '2026-07-02T06:00:00Z'), sample('15', '2026-07-03T06:00:00Z')],
         {
           from: new Date('2026-07-01T03:00:00Z'),
           to: new Date('2026-07-03T03:00:00Z'),
         },
       ),
-    ).toThrow('Faltan lecturas diarias para: 2026-07-02')
+    ).toThrow('Falta la lectura inicial del 2026-07-01')
   })
 
   it('rejects a counter reset because the lost consumption cannot be billed safely', () => {

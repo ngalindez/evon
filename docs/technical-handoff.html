@@ -485,9 +485,9 @@ billing_lines
     <li><code>docs/tuya-cloud-api-reference.html</code>: referencia de la API de Tuya. Todavía no está en git.</li>
   </ul>
   <h4>A tener en cuenta</h4>
-  <div class="callout bad"><b>Un solo día sin lectura deja al medidor fuera de todo el período</b><p>Si falta una lectura diaria, ese medidor no se cobra ese mes. La unidad puede terminar en $ 0 y el cierre igual termina bien; el único aviso es "Lecturas incompletas" en su cargo. La lectura perdida no se puede recuperar, porque Evon solo lee el contador actual. Un medidor instalado a mitad de mes queda en la misma situación ese mes.</p></div>
+  <div class="callout"><b>Una lectura faltante agrupa días, no deja el medidor afuera</b><p>Si falta una lectura diaria dentro del mes, Evon cobra los días vecinos como un solo intervalo, con la diferencia del contador entre las lecturas disponibles, y el cargo lo avisa ("consumo agrupado del… al…"). Si falta la lectura del primer día o la de cierre, ese medidor queda sin cobrar ese mes y el cargo lo avisa ("sin cobrar"); el resto del edificio cierra igual. Un medidor instalado a mitad de mes queda en esa situación ese mes.</p></div>
   <ul>
-    <li><b>Si el contador baja:</b> el cierre falla con "El contador retrocedió". El gráfico del panel, en cambio, lo interpreta como un reinicio del dispositivo.</li>
+    <li><b>Si el contador baja:</b> ese medidor queda sin cobrar, con "El contador retrocedió" en el cargo, y el resto del edificio cierra. El gráfico del panel, en cambio, lo interpreta como un reinicio del dispositivo.</li>
     <li><b>Estados en el panel:</b> "Lectura reciente" (menos de 24 horas), "Lectura atrasada" (menos de 7 días) y "Sin lectura reciente".</li>
     <li><b>Credenciales:</b> la clave de Tuya es una sola y vive en variables de entorno. La base solo guarda el ID de cada dispositivo.</li>
     <li><b>Estadísticas de Tuya:</b> Tuya ofrece consumos ya calculados, pero Evon no los usa para facturar. La referencia explica por qué no son confiables todavía.</li>
@@ -774,8 +774,8 @@ pnpm dev                 # abre la app en localhost:3000</code></pre>
     <tbody>
       <tr><td>"No se pudo completar el cierre. Revisá la conexión…"</td><td>Un medidor no respondió, o fallaron R2, Resend o Tuya. Evon guarda y registra solo este mensaje genérico, así que el motivo real no aparece en los logs.</td><td>Revisar las variables de R2 y Resend, y usar "Leer ahora" en cada medidor. El cron reintenta solo al día siguiente.</td></tr>
       <tr><td>"No hay tarifa EDENOR G1 para…"</td><td>ENRE no publicó o falló la importación.</td><td>Revisar <code>sync-tariffs</code> en los logs y <code>tariffs</code>.</td></tr>
-      <tr><td>"El contador retrocedió el…"</td><td>El medidor se reinició o se reemplazó.</td><td>Revisar las lecturas de ese medidor. El reintento va a fallar hasta resolverlo con datos.</td></tr>
-      <tr><td>Una unidad en $ 0 con "Lecturas incompletas"</td><td>Faltó al menos una lectura diaria.</td><td>Revisar <code>poll-samples</code>. El administrador tiene que decidir qué cobrar.</td></tr>
+      <tr><td>"sin cobrar: El contador retrocedió el…" en un cargo</td><td>El medidor se reinició o se reemplazó.</td><td>Revisar las lecturas de ese medidor. El administrador tiene que decidir qué cobrar.</td></tr>
+      <tr><td>"sin cobrar: Falta la lectura…" en un cargo</td><td>Faltó la lectura del primer día o la de cierre.</td><td>Revisar <code>poll-samples</code>. El administrador tiene que decidir qué cobrar.</td></tr>
       <tr><td>"El medidor no está habilitado…"</td><td>Falta el permiso del dispositivo.</td><td>Agregarlo en <code>meter_device_registrations</code>.</td></tr>
       <tr><td><code>sync-tariffs</code> responde 502</td><td>ENRE no responde, cambió el formato o hay un mes incompleto.</td><td>Ver el sitio de ENRE, adaptar el conector o corregir la tabla.</td></tr>
       <tr><td>Un cron responde 401</td><td><code>CRON_SECRET</code> no coincide.</td><td>Revisar la variable en Vercel.</td></tr>

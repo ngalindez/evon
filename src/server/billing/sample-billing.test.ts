@@ -126,7 +126,7 @@ describe('sample-derived billing', () => {
           unitId: 'unit-2',
           kwh: '0',
           amount: '0',
-          detail: 'Lecturas incompletas: tuya-2',
+          detail: 'tuya-2 sin cobrar: Falta la lectura de cierre del 2026-07-03',
         }),
       ],
     })
@@ -143,7 +143,7 @@ describe('sample-derived billing', () => {
     expect(db.lineCreateMany).not.toHaveBeenCalled()
   })
 
-  it('does not suppress counter regressions as incomplete readings', async () => {
+  it('omits only the device whose counter decreased', async () => {
     db.deviceFindMany.mockResolvedValue([
       {
         id: 'device-1',
@@ -154,11 +154,50 @@ describe('sample-derived billing', () => {
           { counterKwh: money('3'), readAt: new Date('2026-07-03T06:00:00Z') },
         ],
       },
+      devices[0],
     ])
 
-    await expect(
-      derivePeriodConsumption(period, { errorPolicy: 'omit-missing-readings' }),
-    ).rejects.toThrow('tuya-1: El contador retrocedió el 2026-07-01')
+    const { consumptions, omitted } = await derivePeriodConsumption(period)
+
+    expect(omitted).toEqual([
+      {
+        deviceId: 'device-1',
+        providerDeviceId: 'tuya-1',
+        reason: 'El contador retrocedió el 2026-07-01',
+      },
+    ])
+    expect(consumptions.map((consumption) => consumption.deviceId)).toEqual(['device-1'])
+  })
+
+  it('bills a grouped interval and flags it on the line', async () => {
+    db.unitFindMany.mockResolvedValue([
+      {
+        id: 'unit-1',
+        label: '1 A',
+        meterDevices: [{ id: 'device-1', providerDeviceId: 'tuya-1' }],
+      },
+    ])
+    db.deviceFindMany.mockResolvedValue([
+      { id: 'device-1', providerDeviceId: 'tuya-1', samples: [samples[0], samples[2]] },
+    ])
+    db.tariffFindUnique.mockResolvedValue({
+      id: 'tariff-1',
+      effectiveFrom: period.periodStart,
+      pricePerKwh: money('100'),
+    })
+
+    await buildBillingLines(period.id)
+
+    expect(db.lineCreateMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          unitId: 'unit-1',
+          kwh: '5',
+          amount: '500',
+          detail: 'tuya-1: consumo agrupado del 2026-07-01 al 2026-07-02 por lecturas faltantes',
+        }),
+      ],
+    })
   })
 
   it('shows persisted charges and missing-reading warnings in the review', async () => {
