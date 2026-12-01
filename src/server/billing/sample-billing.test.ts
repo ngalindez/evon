@@ -200,7 +200,7 @@ describe('sample-derived billing', () => {
     })
   })
 
-  it('shows persisted charges and missing-reading warnings in the review', async () => {
+  it('shows persisted charges and separates unbilled devices from grouped days in the review', async () => {
     db.buildingFindUnique.mockResolvedValue({
       id: 'building-1',
       name: 'Demo',
@@ -216,7 +216,8 @@ describe('sample-derived billing', () => {
             kwh: money('5'),
             amount: money('500'),
             pricingBreakdown: [],
-            detail: 'Lecturas incompletas: tuya-2',
+            detail:
+              'tuya-2 sin cobrar: Falta la lectura de cierre del 2026-07-03. tuya-1: consumo agrupado del 2026-07-01 al 2026-07-02 por lecturas faltantes',
           },
         ],
       },
@@ -232,7 +233,10 @@ describe('sample-derived billing', () => {
         providerDeviceId: 'tuya-2',
       },
     ])
-    expect(review.rows[0].warning).toBe('Lecturas incompletas: tuya-2')
+    expect(review.rows[0].notes).toEqual({
+      unbilled: ['tuya-2 sin cobrar: Falta la lectura de cierre del 2026-07-03'],
+      grouped: ['tuya-1: consumo agrupado del 2026-07-01 al 2026-07-02 por lecturas faltantes'],
+    })
     expect(review.rows[0]).toMatchObject({ kwh: '5', amount: '500' })
     expect(review.totals).toEqual({ kwh: '5', amount: '500' })
     expect(db.deviceFindMany).not.toHaveBeenCalled()

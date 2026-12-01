@@ -5,6 +5,7 @@ vi.mock('@/infra/auth/session', () => ({
 import { money } from '@/lib/money'
 import { currentMonthKey, lastClosedMonthKey, monthSchema, reviewHref } from '@/lib/panel'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { groupedIntervalNote, unbilledDeviceNote } from './line-notes'
 import { getMonthBounds, getPortfolio, listUnfinishedMonths } from './portfolio'
 
 const db = vi.hoisted(() => ({
@@ -68,7 +69,7 @@ it('separates missing setup, stale readings and calculated periods across the po
   })
 })
 
-it('keeps zero-charge units, warnings and exact decimal totals in the selected period', async () => {
+it('counts only unbilled devices as warnings and keeps exact decimal totals', async () => {
   db.buildings.mockResolvedValue([
     {
       id: 'a',
@@ -79,8 +80,14 @@ it('keeps zero-charge units, warnings and exact decimal totals in the selected p
           status: 'pending_review',
           billingLines: [
             { amount: money('0.1'), detail: null },
-            { amount: money('0.2'), detail: null },
-            { amount: money('0'), detail: 'Lecturas incompletas' },
+            {
+              amount: money('0.2'),
+              detail: groupedIntervalNote('tuya-1', '2026-09-05', '2026-09-06'),
+            },
+            {
+              amount: money('0'),
+              detail: unbilledDeviceNote('tuya-2', 'Falta la lectura de cierre del 2026-10-01'),
+            },
           ],
         },
       ],

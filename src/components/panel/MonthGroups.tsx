@@ -34,8 +34,8 @@ function rowNote({ state, period, unitCount }: MonthRow) {
   const lines = period?.warningCount
     ? plural(
         period.warningCount,
-        'unidad con lecturas incompletas',
-        'unidades con lecturas incompletas',
+        'unidad con consumo sin cobrar',
+        'unidades con consumo sin cobrar',
       )
     : plural(period?.lineCount ?? 0, 'unidad', 'unidades')
   switch (state) {
