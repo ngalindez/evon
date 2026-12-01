@@ -196,6 +196,9 @@ Consumption edge cases:
   (`El contador retrocedió`), is left out of the charge on its own. The unit's line stays, possibly
   at $0, and `billing_lines.detail` names the device and the reason ("sin cobrar"). The rest of the
   building still closes. Only the usage graph treats a drop as a device reset.
+- `src/server/billing/line-notes.ts` formats and parses these notes. Only "sin cobrar" notes are
+  warnings in the panel and count toward a month's flagged units; grouped intervals are billed and
+  shown as an informational notice.
 - The Tuya status endpoint returns the last value the device reported, so a reading taken while
   the device is offline repeats the previous counter and is not detected as missing.
 

@@ -63,7 +63,9 @@ function UnitDetail({
   const days = row.dailyBreakdown.filter((day) => Number(day.kwh) > 0)
   return (
     <div className="evk-unit-detail">
-      {row.warning && <p>{row.warning}</p>}
+      {[...row.notes.unbilled, ...row.notes.grouped].map((note) => (
+        <p key={note}>{note}</p>
+      ))}
       {days.length > 0 ? (
         <table className="evk-breakdown">
           <caption>Días con consumo</caption>
@@ -128,7 +130,8 @@ export function PeriodReviewScreen({
   const ready = status === 'approved' || status === 'exported'
   const calculated = ready || status === 'pending_review'
   const partial = period != null && calculated && !isFullBillingPeriod(period)
-  const warnings = rows.filter((row) => row.warning != null)
+  const unbilled = rows.filter((row) => row.notes.unbilled.length > 0)
+  const grouped = rows.filter((row) => row.notes.grouped.length > 0)
   const month = monthKey(currentMonth.year, currentMonth.month)
   const deviceCount = rows.reduce((sum, row) => sum + row.devices.length, 0)
   const state = ready
@@ -284,16 +287,22 @@ export function PeriodReviewScreen({
           {error}
         </Alert>
       )}
-      {warnings.length > 0 && calculated && (
+      {unbilled.length > 0 && calculated && (
         <Alert
           tone="warning"
-          title={`Lecturas incompletas: ${warnings.map((row) => row.uf).join(', ')}`}
+          title={`Consumo sin cobrar: ${unbilled.map((row) => row.uf).join(', ')}`}
         >
-          Sus medidores quedaron fuera del importe, así que el cargo puede estar por debajo del
-          consumo real.{' '}
+          Algún medidor de estas unidades quedó fuera del importe, así que el cargo puede estar por
+          debajo del consumo real.{' '}
           <Link href={`/devices?buildingId=${building.id}`} className="evk-text-link">
             Ver lecturas
           </Link>
+        </Alert>
+      )}
+      {grouped.length > 0 && calculated && (
+        <Alert tone="info" title={`Días agrupados: ${grouped.map((row) => row.uf).join(', ')}`}>
+          Faltaron algunas lecturas diarias, pero el consumo se cobró completo: esos días aparecen
+          juntos en el detalle de la unidad.
         </Alert>
       )}
 
@@ -315,10 +324,11 @@ export function PeriodReviewScreen({
               <tbody>
                 {rows.map((row) => {
                   const open = openUnit === row.unitId
-                  const zero = Number(row.amount ?? 0) === 0 && !row.warning
+                  const missing = row.notes.unbilled.length > 0
+                  const zero = Number(row.amount ?? 0) === 0 && !missing
                   return (
                     <Fragment key={row.unitId}>
-                      <tr className={row.warning ? 'is-missing' : zero ? 'is-zero' : ''}>
+                      <tr className={missing ? 'is-missing' : zero ? 'is-zero' : ''}>
                         <td className="evk-table__uf">{row.uf}</td>
                         <td>{row.ownerName ?? '—'}</td>
                         <td className="num evk-mono">{fmtNum(Number(row.kwh ?? 0), 2)}</td>

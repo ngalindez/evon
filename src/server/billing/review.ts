@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { prisma } from '@/infra/db/client'
 import { ZERO } from '@/lib/money'
 import type { DailyPricingRecord } from '@/lib/types'
+import { type LineNotes, parseLineNotes } from './line-notes'
 import { findSelectedPeriod } from './selection'
 
 const pricingBreakdownSchema = z.array(
@@ -28,7 +29,7 @@ export type PeriodReviewRow = {
   kwh: string | null
   amount: string | null
   dailyBreakdown: DailyPricingRecord[]
-  warning: string | null
+  notes: LineNotes
 }
 
 export type PeriodReview = {
@@ -102,7 +103,7 @@ export async function getPeriodReview(
       kwh: line?.kwh.toString() ?? null,
       amount: line?.amount.toString() ?? null,
       dailyBreakdown: line ? pricingBreakdownSchema.parse(line.pricingBreakdown) : [],
-      warning: line?.detail ?? null,
+      notes: parseLineNotes(line?.detail ?? null),
     }
   })
 

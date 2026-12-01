@@ -6,6 +6,7 @@ import { ZERO } from '@/lib/money'
 import { derivePeriodConsumption } from '@/server/metering'
 import { priceDailyConsumption } from '@/server/pricing'
 import { findBillingTariff } from '@/server/tariffs'
+import { groupedIntervalNote, joinLineNotes, unbilledDeviceNote } from './line-notes'
 
 export * from './review'
 export * from './approve'
@@ -42,7 +43,7 @@ export async function buildBillingLines(periodId: string): Promise<void> {
     notesByUnit.set(unitId, [...(notesByUnit.get(unitId) ?? []), note])
   for (const device of omitted) {
     const unitId = deviceById.get(device.deviceId)?.unitId
-    if (unitId) addNote(unitId, `${device.providerDeviceId} sin cobrar: ${device.reason}`)
+    if (unitId) addNote(unitId, unbilledDeviceNote(device.providerDeviceId, device.reason))
   }
   for (const consumption of consumptions) {
     const device = deviceById.get(consumption.deviceId)
@@ -53,7 +54,7 @@ export async function buildBillingLines(periodId: string): Promise<void> {
       if (day.throughDate)
         addNote(
           device.unitId,
-          `${device.providerDeviceId}: consumo agrupado del ${day.date} al ${day.throughDate} por lecturas faltantes`,
+          groupedIntervalNote(device.providerDeviceId, day.date, day.throughDate),
         )
     }
     daysByUnit.set(device.unitId, unitDays)
@@ -70,7 +71,7 @@ export async function buildBillingLines(periodId: string): Promise<void> {
       kwh: priced.kwh.toString(),
       amount: priced.amount.toString(),
       pricingBreakdown: priced.breakdown as Prisma.InputJsonValue,
-      detail: notesByUnit.get(unit.id)?.join('. ') ?? null,
+      detail: joinLineNotes(notesByUnit.get(unit.id) ?? []),
     }
   })
 

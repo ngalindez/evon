@@ -5,6 +5,7 @@ import { ZERO } from '@/lib/money'
 import { currentMonthKey, lastClosedMonthKey, monthKey } from '@/lib/panel'
 import { deriveStatus } from '@/server/catalog'
 import { findBillingTariff } from '@/server/tariffs'
+import { hasUnbilledDevices } from './line-notes'
 
 export async function getPortfolio(year: number, month: number) {
   const [buildings, tariff] = await Promise.all([
@@ -59,7 +60,8 @@ export async function getPortfolio(year: number, month: number) {
       period: selected && {
         ...selected,
         lineCount: selected.billingLines.length,
-        warningCount: selected.billingLines.filter((line) => line.detail != null).length,
+        warningCount: selected.billingLines.filter((line) => hasUnbilledDevices(line.detail))
+          .length,
         total: selected.billingLines.reduce((sum, line) => sum.plus(line.amount), ZERO).toString(),
       },
     }
