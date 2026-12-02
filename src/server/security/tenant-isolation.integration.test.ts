@@ -2,7 +2,11 @@ import { createHash, randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const identity = vi.hoisted(() => ({ id: '', authenticated: true }))
-const cloud = vi.hoisted(() => ({ authenticate: vi.fn(), readCounter: vi.fn() }))
+const cloud = vi.hoisted(() => ({
+  authenticate: vi.fn(),
+  isOnline: vi.fn(async () => true),
+  readCounter: vi.fn(),
+}))
 vi.mock('@/infra/auth/session', () => ({
   requireBuildingAdmin: async () => {
     if (!identity.authenticated) throw new Error('unauthenticated')
@@ -12,6 +16,7 @@ vi.mock('@/infra/auth/session', () => ({
 }))
 vi.mock('@/connectors/tuya/tuya-connector', () => ({
   TuyaConnector: class {
+    isOnline = cloud.isOnline
     authenticate = cloud.authenticate
     readCounter = cloud.readCounter
   },
@@ -33,6 +38,7 @@ import {
   getLatestSample,
   getUsageSeries,
   pollAllDevices,
+  readBuildingCounters,
   readDeviceCounter,
 } from '@/server/metering'
 import { runMonthlyCloseForBuilding } from '@/server/orchestration/billing-cycle'
@@ -215,6 +221,26 @@ describe.runIf(enabled)('administrator isolation against PostgreSQL', () => {
       { periodId: a.period.id, kind: 'pdf_downloaded', unitId: a.unit.id },
       { periodId: a.period.id, kind: 'unapproved', unitId: null },
     ])
+  })
+
+  it('records offline and unconfirmed checks without accepting a cached counter', async () => {
+    const deviceId = a.device.id
+    const previous = await getLatestSample(deviceId)
+    cloud.isOnline.mockResolvedValueOnce(false)
+    await expect(readDeviceCounter(deviceId)).rejects.toThrow('desconectado')
+    expect((await catalog.listDeviceRows(a.building.id))[0]?.connectionCheck?.online).toBe(false)
+    cloud.isOnline.mockRejectedValueOnce(new Error('provider unavailable'))
+    await expect(readDeviceCounter(deviceId)).rejects.toThrow('provider unavailable')
+    expect((await catalog.listDeviceRows(a.building.id))[0]?.connectionCheck?.online).toBeNull()
+    expect(cloud.readCounter).not.toHaveBeenCalled()
+    expect(await getLatestSample(deviceId)).toEqual(previous)
+  })
+
+  it('continues a closing snapshot when Tuya confirms that a meter is offline', async () => {
+    cloud.isOnline.mockResolvedValueOnce(false)
+    await readBuildingCounters(a.building.id)
+    expect(cloud.readCounter).not.toHaveBeenCalled()
+    expect((await catalog.listDeviceRows(a.building.id))[0]?.connectionCheck?.online).toBe(false)
   })
 
   it('keeps scheduled sampling independent of a browser session', async () => {

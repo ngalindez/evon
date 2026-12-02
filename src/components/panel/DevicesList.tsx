@@ -2,6 +2,7 @@
 
 import { Card } from '@/components/ds/Card'
 import { StatusDot } from '@/components/ds/StatusDot'
+import { ConnectionCheck } from '@/components/panel/ConnectionCheck'
 import { FilterForm } from '@/components/panel/FilterForm'
 import { TableScroll } from '@/components/panel/TableScroll'
 import { fmtNum, formatRelative } from '@/lib/format'
@@ -80,7 +81,7 @@ export function DevicesList({
       </FilterForm>
       <Card
         title={`${rows.length} ${rows.length === 1 ? 'medidor' : 'medidores'}`}
-        subtitle="Las lecturas se guardan diariamente. Su antigüedad no indica si el medidor está conectado en este momento."
+        subtitle="La conexión se comprueba al tomar cada lectura diaria o manual."
       >
         {rows.length === 0 ? (
           <div className="evk-empty">
@@ -101,6 +102,7 @@ export function DevicesList({
                   <th>Consorcio / unidad</th>
                   <th>Medidor</th>
                   <th>Lecturas</th>
+                  <th>Última consulta de conexión</th>
                   <th>Última lectura</th>
                   <th className="num">Contador acumulado</th>
                   <th>
@@ -127,6 +129,9 @@ export function DevicesList({
                         status={d.status}
                         label={!d.lastReadAt ? 'Sin lecturas' : undefined}
                       />
+                    </td>
+                    <td>
+                      <ConnectionCheck check={d.connectionCheck} />
                     </td>
                     <td>{formatRelative(d.lastReadAt, now, 'Todavía sin datos')}</td>
                     <td className="num evk-mono">

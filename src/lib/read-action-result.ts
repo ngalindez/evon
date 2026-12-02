@@ -1,4 +1,5 @@
 const READ_ERRORS = {
+  offline: 'El medidor está desconectado.',
   default: 'No se pudo leer el dispositivo.',
   unavailable: 'Esta operación todavía no está disponible.',
   invalidTuyaCredentials: 'Las credenciales de Tuya no son válidas.',
@@ -20,6 +21,7 @@ export type ReadActionResult = { ok: true } | { ok: false; error: UserFacingRead
 export function toUserFacingError(error: unknown): UserFacingReadError {
   const trimmed =
     typeof error === 'string' ? error.trim() : error instanceof Error ? error.message.trim() : ''
+  if (trimmed === READ_ERRORS.offline) return READ_ERRORS.offline
   if (!trimmed) return READ_ERRORS.default
 
   if (/^TODO\(evon\):/i.test(trimmed)) {
