@@ -38,6 +38,16 @@ export class TuyaConnector {
     this.accessToken = await this.fetchToken()
   }
 
+  async isOnline(providerDeviceId: string): Promise<boolean> {
+    const response = await this.signedGet<{ online?: unknown }>(
+      `/v1.0/iot-03/devices/${encodeURIComponent(providerDeviceId)}`,
+    )
+    if (typeof response.result?.online !== 'boolean') {
+      throw new Error('Tuya: no se pudo verificar la conexión del medidor.')
+    }
+    return response.result.online
+  }
+
   async readCounter(providerDeviceId: string): Promise<CounterReading> {
     if (!this.accessToken) {
       throw new Error('Tuya: not authenticated — call authenticate() first.')

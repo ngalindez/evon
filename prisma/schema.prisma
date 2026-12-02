@@ -104,12 +104,25 @@ model MeterDevice {
   label            String?
 
   samples MeterSample[]
+  connectionChecks MeterConnectionCheck[]
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([unitId])
   @@map("meter_devices")
+}
+
+model MeterConnectionCheck {
+  id               String      @id @default(cuid())
+  deviceId         String      @map("device_id")
+  device           MeterDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  providerDeviceId String      @map("provider_device_id")
+  checkedAt        DateTime    @map("checked_at") @db.Timestamptz
+  online           Boolean?
+
+  @@index([deviceId, checkedAt])
+  @@map("meter_connection_checks")
 }
 
 enum TariffClassification {

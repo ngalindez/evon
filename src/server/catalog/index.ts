@@ -1,5 +1,5 @@
 import { requireBuildingAdmin } from '@/infra/auth/session'
-import type { Building } from '@prisma/client'
+import type { Building, Prisma } from '@prisma/client'
 
 import type { DeviceStatus } from '@/components/ds/StatusDot'
 import { prisma } from '@/infra/db/client'
@@ -19,6 +19,12 @@ export async function listUnits(buildingId: string) {
   })
 }
 
+const latestConnectionCheck = {
+  orderBy: [{ checkedAt: 'desc' }, { id: 'desc' }],
+  take: 1,
+  select: { checkedAt: true, online: true, providerDeviceId: true },
+} satisfies Prisma.MeterDevice$connectionChecksArgs
+
 export type DeviceRow = {
   id: string
   uf: string
@@ -26,6 +32,7 @@ export type DeviceRow = {
   buildingName: string
   label: string | null
   providerDeviceId: string
+  connectionCheck: { checkedAt: Date; online: boolean | null } | null
   status: DeviceStatus
   lastCounterKwh: string | null
   lastReadAt: Date | null
@@ -50,6 +57,7 @@ export async function listDeviceRows(
     },
     include: {
       unit: { select: { label: true, buildingId: true, building: { select: { name: true } } } },
+      connectionChecks: latestConnectionCheck,
       samples: { orderBy: { readAt: 'desc' }, take: 1 },
     },
     orderBy: [{ unit: { label: 'asc' } }],
@@ -64,11 +72,20 @@ export async function listDeviceRows(
       buildingName: d.unit.building.name,
       label: d.label,
       providerDeviceId: d.providerDeviceId,
+      connectionCheck: currentConnectionCheck(d),
       status: deriveStatus(latest?.readAt ?? null, now),
       lastCounterKwh: latest ? latest.counterKwh.toString() : null,
       lastReadAt: latest?.readAt ?? null,
     }
   })
+}
+
+export function currentConnectionCheck(device: {
+  providerDeviceId: string
+  connectionChecks: { providerDeviceId: string; checkedAt: Date; online: boolean | null }[]
+}) {
+  const check = device.connectionChecks[0]
+  return check?.providerDeviceId === device.providerDeviceId ? check : null
 }
 
 export type BuildingInput = {
@@ -215,6 +232,7 @@ export async function getMeterDevice(id: string) {
   return prisma.meterDevice.findUnique({
     where: { id, unit: { building: { buildingAdminId: (await requireBuildingAdmin()).id } } },
     include: {
+      connectionChecks: latestConnectionCheck,
       unit: { select: { id: true, label: true, buildingId: true } },
     },
   })

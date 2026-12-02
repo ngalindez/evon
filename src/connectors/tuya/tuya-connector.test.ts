@@ -24,6 +24,22 @@ describe('TuyaConnector', () => {
     vi.restoreAllMocks()
   })
 
+  it('requires an explicit online flag from the device details response', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, result: { access_token: 'token' } }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, result: { online: false } }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, result: {} }))
+
+    const connector = new TuyaConnector()
+    await connector.authenticate()
+    await expect(connector.isOnline('device-1')).resolves.toBe(false)
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+      'https://tuya.example.test/v1.0/iot-03/devices/device-1',
+    )
+    await expect(connector.isOnline('device-1')).rejects.toThrow('verificar la conexión')
+  })
+
   it('uses the configured API base and the energy scale reported by the device', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')

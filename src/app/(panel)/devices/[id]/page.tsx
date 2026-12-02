@@ -1,9 +1,10 @@
 import { Card } from '@/components/ds/Card'
 import { StatusDot } from '@/components/ds/StatusDot'
+import { ConnectionCheck } from '@/components/panel/ConnectionCheck'
 import { ReadNowButton } from '@/components/panel/ReadNowButton'
 import { UsageGraph } from '@/components/panel/UsageGraph'
 import { fmtNum, formatRelative } from '@/lib/format'
-import { deriveStatus, getBuilding, getMeterDevice } from '@/server/catalog'
+import { currentConnectionCheck, deriveStatus, getBuilding, getMeterDevice } from '@/server/catalog'
 import { getLatestSample, getUsageSeries } from '@/server/metering'
 import { ArrowLeft, Cpu } from 'lucide-react'
 import Link from 'next/link'
@@ -89,6 +90,8 @@ export default async function DeviceDetailPage({ params }: { params: Promise<{ i
             <div className="evon-stat__value">
               <StatusDot status={status} label={!latest ? 'Sin lecturas' : undefined} />
             </div>
+            <div className="evon-stat__foot">Última consulta de conexión</div>
+            <ConnectionCheck check={currentConnectionCheck(device)} />
           </div>
         </Card>
         <Card padded>

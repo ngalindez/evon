@@ -51,10 +51,7 @@ export function ReadNowButton({ action, children }: Props) {
             }
 
             const message = readActionFailureMessage(result, thrown)
-            if (message) {
-              setError(message)
-              return
-            }
+            if (message) setError(message)
 
             router.refresh()
           }}

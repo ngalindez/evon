@@ -33,16 +33,29 @@ export async function readDeviceCounter(deviceId: string): Promise<MeterSample> 
   return persistDeviceCounter(device)
 }
 
+class OfflineMeterError extends Error {}
+
 async function persistDeviceCounter(
   device: Pick<MeterDevice, 'id' | 'providerDeviceId'>,
 ): Promise<MeterSample> {
   const connector = new TuyaConnector()
-  await connector.authenticate()
+  const checkedAt = new Date()
+  let online: boolean | null = null
+  try {
+    await connector.authenticate()
+    online = await connector.isOnline(device.providerDeviceId)
+  } finally {
+    await prisma.meterConnectionCheck.create({
+      data: { deviceId: device.id, providerDeviceId: device.providerDeviceId, checkedAt, online },
+    })
+  }
+  if (!online) throw new OfflineMeterError('El medidor está desconectado.')
+
   const reading = await connector.readCounter(device.providerDeviceId)
 
   return prisma.meterSample.create({
     data: {
-      deviceId: device.id,
+      device: { connect: { id: device.id, providerDeviceId: device.providerDeviceId } },
       counterKwh: reading.counterKwh,
       rawPayload: reading.raw as Prisma.InputJsonValue,
       readAt: reading.readAt,
@@ -93,7 +106,13 @@ export async function readBuildingCounters(buildingId: string): Promise<void> {
     where: { unit: { buildingId } },
     select: { id: true, providerDeviceId: true },
   })
-  for (const device of devices) await persistDeviceCounter(device)
+  for (const device of devices) {
+    try {
+      await persistDeviceCounter(device)
+    } catch (error) {
+      if (!(error instanceof OfflineMeterError)) throw error
+    }
+  }
 }
 
 export type Granularity = 'day' | 'week' | 'month'
