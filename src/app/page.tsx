@@ -28,11 +28,11 @@ export default function HomePage() {
             <Zap size={13} strokeWidth={2.4} /> B2B · Administradores de consorcios
           </span>
           <p className="evon-mkt__eyebrow">Evon</p>
-          <h1 className="evon-mkt__title">El consumo de carga, en la expensa.</h1>
+          <h1 className="evon-mkt__title">El consumo de carga, listo para las expensas.</h1>
           <p className="evon-mkt__sub">
-            Evon lee los kWh del disyuntor de cada cochera, aplica la tarifa de EDESUR/EDENOR y te
-            entrega un CSV listo para importar en tu software de expensas. El vecino no hace nada.
-            Vos importás un archivo.
+            Evon lee los kWh del disyuntor de cada cochera, aplica la tarifa vigente del ENRE y te
+            entrega el importe de cada unidad, listo para sumar a la expensa. El vecino no hace
+            nada. Vos revisás y aprobás.
           </p>
           <div className="evon-mkt__cta">
             <Link href="/periods">
@@ -83,10 +83,10 @@ export default function HomePage() {
             <span className="evon-mkt__feat-ic">
               <FileDown size={20} strokeWidth={1.9} />
             </span>
-            <h2>CSV listo para importar</h2>
+            <h2>Importe por unidad</h2>
             <p>
-              Aplicamos la tarifa de EDESUR/EDENOR más el margen del consorcio y generamos un CSV
-              compatible con Octopus, ConsorcioAbierto o AdminProp.
+              Aplicamos la tarifa vigente del ENRE y generamos un CSV del consorcio y un PDF por
+              unidad con el detalle del cálculo.
             </p>
           </div>
           <div className="evon-mkt__feat">
