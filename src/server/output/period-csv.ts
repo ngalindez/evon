@@ -10,7 +10,7 @@ export type PeriodCsvBuild = {
   rowCount: number
 }
 
-function slug(value: string): string {
+export function slug(value: string): string {
   return value
     .toLowerCase()
     .normalize('NFD')

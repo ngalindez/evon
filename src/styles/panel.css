@@ -822,6 +822,9 @@
     align-items: stretch;
     width: 100%;
   }
+  .evk-download > summary {
+    display: flex;
+  }
 }
 
 @media (max-width: 800px) {
@@ -849,4 +852,38 @@
     font-size: 9px;
     padding: 0 3px;
   }
+}
+
+.evk-download {
+  position: relative;
+}
+.evk-download > summary {
+  list-style: none;
+}
+.evk-download > summary::-webkit-details-marker {
+  display: none;
+}
+.evk-download[open] .evk-download__chevron {
+  transform: rotate(180deg);
+}
+.evk-download__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 100%;
+  border: 1px solid var(--border-default);
+  background: var(--surface-card);
+}
+.evk-download__menu a {
+  padding: 10px 16px;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+.evk-download__menu a:hover {
+  background: var(--surface-hover);
 }
