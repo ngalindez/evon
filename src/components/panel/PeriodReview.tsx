@@ -19,10 +19,11 @@ import {
 } from '@/lib/panel'
 import type { PeriodReview, PeriodReviewRow } from '@/server/billing'
 import type { PeriodStatus } from '@prisma/client'
-import { Calculator, CheckCircle2, ChevronDown, Download } from 'lucide-react'
+import { Calculator, CheckCircle2, ChevronDown } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Fragment, useEffect, useState, useTransition } from 'react'
+import { DownloadMenu } from './DownloadMenu'
 import { MonthNav } from './MonthNav'
 import { usePanelChrome } from './PanelChromeProvider'
 import { TableScroll } from './TableScroll'
@@ -55,11 +56,7 @@ const CALCULATE_LABEL = {
   calculate: 'Calcular',
 }
 
-function UnitDetail({
-  row,
-  periodId,
-  ready,
-}: { row: PeriodReviewRow; periodId: string; ready: boolean }) {
+function UnitDetail({ row }: { row: PeriodReviewRow }) {
   const days = row.dailyBreakdown.filter((day) => Number(day.kwh) > 0)
   return (
     <div className="evk-unit-detail">
@@ -92,15 +89,6 @@ function UnitDetail({
         <p>No registró consumo este mes.</p>
       )}
       <div className="evk-actions">
-        {ready && (
-          <a
-            href={`/api/periods/${periodId}/units/${row.unitId}/pdf`}
-            download
-            className="evk-text-link"
-          >
-            Descargar PDF
-          </a>
-        )}
         {row.devices.map((device) => (
           <Link key={device.id} href={`/devices/${device.id}`} className="evk-text-link">
             Ver medidor {device.providerDeviceId}
@@ -224,16 +212,7 @@ export function PeriodReviewScreen({
         <div className="evk-settle__actions">
           {state === 'ready' ? (
             <>
-              {period && rows.length > 0 && (
-                <a
-                  className="evon-btn evon-btn--primary evon-btn--md"
-                  href={`/api/periods/${period.id}/csv`}
-                  download
-                >
-                  <Download size={17} />
-                  Descargar CSV
-                </a>
-              )}
+              {period && rows.length > 0 && <DownloadMenu periodId={period.id} />}
               {status === 'approved' && !partial && (
                 <Button
                   variant="ghost"
@@ -348,7 +327,7 @@ export function PeriodReviewScreen({
                       {open && (
                         <tr className="evk-unit-detail-row">
                           <td colSpan={5}>
-                            <UnitDetail row={row} periodId={period.id} ready={ready} />
+                            <UnitDetail row={row} />
                           </td>
                         </tr>
                       )}

@@ -23,7 +23,7 @@ vi.mock('@/connectors/tuya/tuya-connector', () => ({
 }))
 
 import { GET as csv } from '@/app/api/periods/[id]/csv/route'
-import { GET as pdf } from '@/app/api/periods/[id]/units/[unitId]/pdf/route'
+import { GET as pdf } from '@/app/api/periods/[id]/pdf/route'
 import { authenticateCredentials } from '@/infra/auth/credentials'
 import { hashPassword } from '@/infra/auth/password'
 import { prisma } from '@/infra/db/client'
@@ -187,39 +187,32 @@ describe.runIf(enabled)('administrator isolation against PostgreSQL', () => {
     await catalog.deleteBuilding(created.id)
   })
 
-  it('protects direct CSV/PDF routes, including mismatched period and unit IDs', async () => {
+  it('protects direct CSV/PDF routes', async () => {
     const request = new Request('http://localhost')
     const foreignCsv = { params: Promise.resolve({ id: b.period.id }) }
-    const foreignPdf = { params: Promise.resolve({ id: b.period.id, unitId: b.unit.id }) }
     identity.authenticated = false
     expect((await csv(request, foreignCsv)).status).toBe(401)
-    expect((await pdf(request, foreignPdf)).status).toBe(401)
+    expect((await pdf(request, foreignCsv)).status).toBe(401)
     await expect(catalog.listBuildings()).rejects.toThrow('unauthenticated')
     identity.authenticated = true
     expect((await csv(request, foreignCsv)).status).toBe(404)
-    expect((await pdf(request, foreignPdf)).status).toBe(404)
-    expect(
-      (await pdf(request, { params: Promise.resolve({ id: a.period.id, unitId: b.unit.id }) }))
-        .status,
-    ).toBe(404)
+    expect((await pdf(request, foreignCsv)).status).toBe(404)
+    expect((await pdf(request, { params: Promise.resolve({ id: a.period.id }) })).status).toBe(409)
     await expect(buildCsvForPeriod(b.period.id, a.admin.id)).rejects.toThrow()
     expect((await csv(request, { params: Promise.resolve({ id: a.period.id }) })).status).toBe(200)
     await approvePeriod({ buildingId: a.building.id, periodId: a.period.id })
-    expect(
-      (await pdf(request, { params: Promise.resolve({ id: a.period.id, unitId: a.unit.id }) }))
-        .status,
-    ).toBe(200)
+    expect((await pdf(request, { params: Promise.resolve({ id: a.period.id }) })).status).toBe(200)
     await unapprovePeriod({ buildingId: a.building.id, periodId: a.period.id })
     const events = await prisma.billingPeriodEvent.findMany({
       where: { period: { building: { buildingAdminId: { in: [a.admin.id, b.admin.id] } } } },
       orderBy: { createdAt: 'asc' },
-      select: { periodId: true, kind: true, unitId: true },
+      select: { periodId: true, kind: true },
     })
     expect(events).toEqual([
-      { periodId: a.period.id, kind: 'csv_downloaded', unitId: null },
-      { periodId: a.period.id, kind: 'approved', unitId: null },
-      { periodId: a.period.id, kind: 'pdf_downloaded', unitId: a.unit.id },
-      { periodId: a.period.id, kind: 'unapproved', unitId: null },
+      { periodId: a.period.id, kind: 'csv_downloaded' },
+      { periodId: a.period.id, kind: 'approved' },
+      { periodId: a.period.id, kind: 'pdf_downloaded' },
+      { periodId: a.period.id, kind: 'unapproved' },
     ])
   })
 

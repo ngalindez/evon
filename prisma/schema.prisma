@@ -230,7 +230,7 @@ model BillingLine {
 // Peripheral
 // ---------------------------------------------------------------------------
 
-// A generated artifact (CSV or per-unit PDF) stored in R2 for a period.
+// A generated artifact (CSV or PDF) stored in R2 for a period.
 enum PeriodEventKind {
   approved
   unapproved
@@ -243,8 +243,6 @@ model BillingPeriodEvent {
   periodId String          @map("period_id")
   period   BillingPeriod   @relation(fields: [periodId], references: [id], onDelete: Cascade)
   kind     PeriodEventKind
-  // Set only for pdf_downloaded; no FK so the row survives a deleted unit.
-  unitId   String?         @map("unit_id")
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
