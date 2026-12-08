@@ -225,7 +225,7 @@ export function PeriodReviewScreen({
               )}
               {partial && (
                 <Button variant="ghost" size="sm" loading={busy} onClick={calculate}>
-                  Actualizar con los días disponibles
+                  Calcular con los días disponibles
                 </Button>
               )}
             </>
