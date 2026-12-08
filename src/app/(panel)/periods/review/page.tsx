@@ -6,7 +6,12 @@ import { getPeriodReview } from '@/server/billing/review'
 import { getBuilding } from '@/server/catalog'
 import { notFound } from 'next/navigation'
 import { z } from 'zod'
-import { approvePeriodAction, calculatePeriodAction, unapprovePeriodAction } from '../actions'
+import {
+  approvePeriodAction,
+  calculatePeriodAction,
+  discardPeriodAction,
+  unapprovePeriodAction,
+} from '../actions'
 
 const selectionSchema = z.object({
   buildingId: z.string().min(1),
@@ -45,6 +50,7 @@ export default async function ReviewPage({
       approveAction={approvePeriodAction}
       unapproveAction={unapprovePeriodAction}
       calculateAction={calculatePeriodAction}
+      discardAction={discardPeriodAction}
     />
   )
 }

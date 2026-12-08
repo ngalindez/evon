@@ -1,6 +1,10 @@
 'use client'
 
-import type { CalculatePeriodResult, PeriodMutationResult } from '@/app/(panel)/periods/actions'
+import type {
+  CalculatePeriodResult,
+  DiscardPeriodResult,
+  PeriodMutationResult,
+} from '@/app/(panel)/periods/actions'
 import { Alert } from '@/components/ds/Alert'
 import { Badge } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
@@ -35,6 +39,7 @@ type Props = {
   currentMonth: { year: number; month: number }
   monthBounds: { min: string; max: string }
   calculateAction: (formData: FormData) => Promise<CalculatePeriodResult>
+  discardAction: (formData: FormData) => Promise<DiscardPeriodResult>
 }
 
 const STATE_TEXT: Record<Exclude<BuildingMonthState, 'failed'>, string> = {
@@ -106,6 +111,7 @@ export function PeriodReviewScreen({
   currentMonth,
   monthBounds,
   calculateAction,
+  discardAction,
 }: Props) {
   const router = useRouter()
   const { building, period, rows, totals } = data
@@ -150,6 +156,24 @@ export function PeriodReviewScreen({
         router.refresh()
       } catch {
         setError('No se pudo calcular. Intentá nuevamente.')
+      }
+    })
+  }
+
+  function discard() {
+    if (
+      !window.confirm('¿Descartar este cálculo parcial? Vuelve a como estaba antes de calcularlo.')
+    )
+      return
+    setError(null)
+    start(async () => {
+      try {
+        const result = await discardAction(formData())
+        if (!result.ok) return setError(result.error)
+        router.push(reviewHref(building.id, currentMonth.year, currentMonth.month))
+        router.refresh()
+      } catch {
+        setError('No se pudo descartar. Intentá nuevamente.')
       }
     })
   }
@@ -224,9 +248,14 @@ export function PeriodReviewScreen({
                 </Button>
               )}
               {partial && (
-                <Button variant="ghost" size="sm" loading={busy} onClick={calculate}>
-                  Calcular con los días disponibles
-                </Button>
+                <>
+                  <Button variant="ghost" size="sm" loading={busy} onClick={calculate}>
+                    Calcular con los días disponibles
+                  </Button>
+                  <Button variant="ghost" size="sm" loading={busy} onClick={discard}>
+                    Descartar cálculo
+                  </Button>
+                </>
               )}
             </>
           ) : state === 'review' ? (

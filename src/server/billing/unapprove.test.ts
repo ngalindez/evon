@@ -4,7 +4,7 @@ vi.mock('@/infra/auth/session', () => ({
 }))
 import { vi } from 'vitest'
 import { describe, expect, it } from 'vitest'
-import { UnapproveError, assertCanUnapprove } from './unapprove'
+import { UnapproveError, assertCanDiscard, assertCanUnapprove } from './unapprove'
 
 describe('assertCanUnapprove', () => {
   it('allows undo from approved', () => {
@@ -19,6 +19,27 @@ describe('assertCanUnapprove', () => {
   it('refuses undo when the period is not approved', () => {
     for (const status of ['open', 'processing', 'pending_review', 'failed'] as const) {
       expect(() => assertCanUnapprove(status)).toThrow(UnapproveError)
+    }
+  })
+})
+
+describe('assertCanDiscard', () => {
+  const partial = {
+    year: 2026,
+    month: 9,
+    periodStart: new Date('2026-09-01T03:00:00Z'),
+    periodEnd: new Date('2026-09-15T03:00:00Z'),
+  }
+
+  it('allows discarding an approved partial', () => {
+    expect(() => assertCanDiscard({ ...partial, status: 'approved' })).not.toThrow()
+  })
+
+  it('refuses full months and periods that are not approved', () => {
+    const full = { ...partial, periodEnd: new Date('2026-10-01T03:00:00Z') }
+    expect(() => assertCanDiscard({ ...full, status: 'approved' })).toThrow(UnapproveError)
+    for (const status of ['pending_review', 'exported', 'processing', 'failed'] as const) {
+      expect(() => assertCanDiscard({ ...partial, status })).toThrow(UnapproveError)
     }
   })
 })

@@ -6,7 +6,13 @@ import { z } from 'zod'
 
 import { BillingPeriodError } from '@/lib/billing-period'
 import { pendingPeriodCountDelta } from '@/lib/pending-period-delta'
-import { ApproveError, UnapproveError, approvePeriod, unapprovePeriod } from '@/server/billing'
+import {
+  ApproveError,
+  UnapproveError,
+  approvePeriod,
+  discardPartialPeriod,
+  unapprovePeriod,
+} from '@/server/billing'
 import { runMonthlyCloseForBuilding } from '@/server/orchestration/billing-cycle'
 
 const approveSchema = z.object({
@@ -64,6 +70,29 @@ export async function unapprovePeriodAction(formData: FormData): Promise<Unappro
       periodStatus: period.status,
       pendingPeriodDelta: pendingPeriodCountDelta(previousStatus, period.status),
     }
+  } catch (err) {
+    if (err instanceof UnapproveError) {
+      return { ok: false, error: err.message }
+    }
+    throw err
+  }
+}
+
+export type DiscardPeriodResult = { ok: true } | { ok: false; error: string }
+
+export async function discardPeriodAction(formData: FormData): Promise<DiscardPeriodResult> {
+  const parsed = approveSchema.safeParse({
+    buildingId: formData.get('buildingId'),
+    periodId: formData.get('periodId'),
+  })
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? 'Datos inválidos' }
+  }
+
+  try {
+    await discardPartialPeriod(parsed.data)
+    revalidatePath('/', 'layout')
+    return { ok: true }
   } catch (err) {
     if (err instanceof UnapproveError) {
       return { ok: false, error: err.message }
