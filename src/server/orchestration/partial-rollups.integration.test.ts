@@ -145,6 +145,9 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
     const later = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')
     expect(later.id).not.toBe(partial.id)
     expect((await findSelectedPeriod(building.id, { year: 2026, month: 9 }))?.id).toBe(later.id)
+    await expect(
+      discardPartialPeriod({ buildingId: building.id, periodId: partial.id }),
+    ).rejects.toThrow('último cálculo parcial')
     await discardPartialPeriod({ buildingId: building.id, periodId: later.id })
     expect((await findSelectedPeriod(building.id, { year: 2026, month: 9 }))?.id).toBe(partial.id)
     expect((await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')).id).not.toBe(later.id)
@@ -162,7 +165,7 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
     expect((await findSelectedPeriod(building.id, { year: 2026, month: 9 }))?.id).toBe(monthly.id)
     await expect(
       discardPartialPeriod({ buildingId: building.id, periodId: monthly.id }),
-    ).rejects.toThrow('parciales')
+    ).rejects.toThrow('último cálculo parcial')
     expect((await findSelectedPeriod(building.id, { year: 2026, month: 9 }, partial.id))?.id).toBe(
       partial.id,
     )

@@ -9,7 +9,7 @@ import { Alert } from '@/components/ds/Alert'
 import { Badge } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { Card } from '@/components/ds/Card'
-import { isFullBillingPeriod } from '@/lib/billing-period'
+import { coversAvailableDays, isFullBillingPeriod } from '@/lib/billing-period'
 import { fmtMoney, fmtNum } from '@/lib/format'
 import {
   type BuildingMonthState,
@@ -124,6 +124,7 @@ export function PeriodReviewScreen({
   const ready = status === 'approved' || status === 'exported'
   const calculated = ready || status === 'pending_review'
   const partial = period != null && calculated && !isFullBillingPeriod(period)
+  const upToDate = partial && coversAvailableDays(period, new Date())
   const unbilled = rows.filter((row) => row.notes.unbilled.length > 0)
   const grouped = rows.filter((row) => row.notes.grouped.length > 0)
   const month = monthKey(currentMonth.year, currentMonth.month)
@@ -247,15 +248,15 @@ export function PeriodReviewScreen({
                   Volver a revisión
                 </Button>
               )}
-              {partial && (
-                <>
-                  <Button variant="ghost" size="sm" loading={busy} onClick={calculate}>
-                    Calcular con los días disponibles
-                  </Button>
-                  <Button variant="ghost" size="sm" loading={busy} onClick={discard}>
-                    Descartar cálculo
-                  </Button>
-                </>
+              {partial && !upToDate && (
+                <Button variant="ghost" size="sm" loading={busy} onClick={calculate}>
+                  Calcular con los días disponibles
+                </Button>
+              )}
+              {upToDate && (
+                <Button variant="ghost" size="sm" loading={busy} onClick={discard}>
+                  Descartar cálculo
+                </Button>
               )}
             </>
           ) : state === 'review' ? (

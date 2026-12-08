@@ -56,6 +56,16 @@ export function isFullBillingPeriod(period: {
   )
 }
 
+export function coversAvailableDays(
+  period: { year: number; month: number; periodEnd: Date | string },
+  now: Date,
+): boolean {
+  return (
+    new Date(period.periodEnd).getTime() ===
+    availableBillingWindow(period.year, period.month, now).to.getTime()
+  )
+}
+
 export function billingCoverage(period: {
   periodStart: Date | string
   periodEnd: Date | string
