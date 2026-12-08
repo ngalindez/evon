@@ -2,7 +2,7 @@ import { requireBuildingAdmin } from '@/infra/auth/session'
 import type { BillingPeriod, PeriodStatus } from '@prisma/client'
 
 import { prisma } from '@/infra/db/client'
-import { isFullBillingPeriod } from '@/lib/billing-period'
+import { coversAvailableDays, isFullBillingPeriod } from '@/lib/billing-period'
 
 export class UnapproveError extends Error {
   constructor(message: string) {
@@ -22,9 +22,14 @@ export function assertCanUnapprove(status: PeriodStatus): void {
 
 export function assertCanDiscard(
   period: Pick<BillingPeriod, 'status' | 'year' | 'month' | 'periodStart' | 'periodEnd'>,
+  now: Date,
 ): void {
-  if (period.status !== 'approved' || isFullBillingPeriod(period))
-    throw new UnapproveError('Solo se pueden descartar cálculos parciales aprobados')
+  if (
+    period.status !== 'approved' ||
+    isFullBillingPeriod(period) ||
+    !coversAvailableDays(period, now)
+  )
+    throw new UnapproveError('Solo se puede descartar el último cálculo parcial')
 }
 
 export type UnapproveInput = {
@@ -71,6 +76,6 @@ export async function discardPartialPeriod(input: UnapproveInput): Promise<void>
     where: { id: periodId, buildingId, building: { buildingAdminId } },
   })
   if (!period) throw new UnapproveError('No hay período para descartar')
-  assertCanDiscard(period)
+  assertCanDiscard(period, new Date())
   await prisma.billingPeriod.delete({ where: { id: period.id, status: 'approved' } })
 }

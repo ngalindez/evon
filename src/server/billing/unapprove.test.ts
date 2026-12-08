@@ -30,16 +30,25 @@ describe('assertCanDiscard', () => {
     periodStart: new Date('2026-09-01T03:00:00Z'),
     periodEnd: new Date('2026-09-15T03:00:00Z'),
   }
+  const sameDay = new Date('2026-09-15T12:00:00Z')
 
-  it('allows discarding an approved partial', () => {
-    expect(() => assertCanDiscard({ ...partial, status: 'approved' })).not.toThrow()
+  it('allows discarding the approved partial that covers the days available today', () => {
+    expect(() => assertCanDiscard({ ...partial, status: 'approved' }, sameDay)).not.toThrow()
+  })
+
+  it('refuses a partial that a later day has left behind', () => {
+    expect(() =>
+      assertCanDiscard({ ...partial, status: 'approved' }, new Date('2026-09-16T12:00:00Z')),
+    ).toThrow(UnapproveError)
   })
 
   it('refuses full months and periods that are not approved', () => {
     const full = { ...partial, periodEnd: new Date('2026-10-01T03:00:00Z') }
-    expect(() => assertCanDiscard({ ...full, status: 'approved' })).toThrow(UnapproveError)
+    expect(() =>
+      assertCanDiscard({ ...full, status: 'approved' }, new Date('2026-10-02T12:00:00Z')),
+    ).toThrow(UnapproveError)
     for (const status of ['pending_review', 'exported', 'processing', 'failed'] as const) {
-      expect(() => assertCanDiscard({ ...partial, status })).toThrow(UnapproveError)
+      expect(() => assertCanDiscard({ ...partial, status }, sameDay)).toThrow(UnapproveError)
     }
   })
 })
