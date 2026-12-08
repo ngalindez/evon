@@ -20,6 +20,13 @@ export function assertCanUnapprove(status: PeriodStatus): void {
   }
 }
 
+export function assertCanDiscard(
+  period: Pick<BillingPeriod, 'status' | 'year' | 'month' | 'periodStart' | 'periodEnd'>,
+): void {
+  if (period.status !== 'approved' || isFullBillingPeriod(period))
+    throw new UnapproveError('Solo se pueden descartar cálculos parciales aprobados')
+}
+
 export type UnapproveInput = {
   buildingId: string
   periodId: string
@@ -55,4 +62,15 @@ export async function unapprovePeriod(input: UnapproveInput): Promise<UnapproveR
 
     return { period: updated, previousStatus }
   })
+}
+
+export async function discardPartialPeriod(input: UnapproveInput): Promise<void> {
+  const { buildingId, periodId } = input
+  const { id: buildingAdminId } = await requireBuildingAdmin()
+  const period = await prisma.billingPeriod.findUnique({
+    where: { id: periodId, buildingId, building: { buildingAdminId } },
+  })
+  if (!period) throw new UnapproveError('No hay período para descartar')
+  assertCanDiscard(period)
+  await prisma.billingPeriod.delete({ where: { id: period.id, status: 'approved' } })
 }

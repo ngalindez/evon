@@ -7,7 +7,7 @@ import { putObject } from '@/infra/storage/r2'
 import { billingPeriodWindow } from '@/lib/billing-period'
 import { approvePeriod } from '@/server/billing/approve'
 import { findSelectedPeriod } from '@/server/billing/selection'
-import { unapprovePeriod } from '@/server/billing/unapprove'
+import { discardPartialPeriod, unapprovePeriod } from '@/server/billing/unapprove'
 import { readBuildingCounters } from '@/server/metering'
 import { buildCsvForPeriod } from '@/server/output/period-csv'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -145,6 +145,9 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
     const later = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')
     expect(later.id).not.toBe(partial.id)
     expect((await findSelectedPeriod(building.id, { year: 2026, month: 9 }))?.id).toBe(later.id)
+    await discardPartialPeriod({ buildingId: building.id, periodId: later.id })
+    expect((await findSelectedPeriod(building.id, { year: 2026, month: 9 }))?.id).toBe(partial.id)
+    expect((await runMonthlyCloseForBuilding(building.id, 2026, 9, 'admin')).id).not.toBe(later.id)
 
     vi.setSystemTime(new Date('2026-10-02T12:00:00Z'))
     const monthly = await runMonthlyCloseForBuilding(building.id, 2026, 9, 'cron')
@@ -157,6 +160,9 @@ describe.runIf(enabled)('partial rollups against migrated PostgreSQL', () => {
       periodEnd: new Date('2026-10-01T03:00:00Z'),
     })
     expect((await findSelectedPeriod(building.id, { year: 2026, month: 9 }))?.id).toBe(monthly.id)
+    await expect(
+      discardPartialPeriod({ buildingId: building.id, periodId: monthly.id }),
+    ).rejects.toThrow('parciales')
     expect((await findSelectedPeriod(building.id, { year: 2026, month: 9 }, partial.id))?.id).toBe(
       partial.id,
     )
